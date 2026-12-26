@@ -276,16 +276,13 @@ fn target_tab() {
     ps.invoke_close();
     assert!(!ps.get_visible());
 
-    // A click on the Group by type checkbox (right of the search box), then Escape, which
-    // closes the panel from there too. The choice is kept for the restart below.
+    // Tab from the search box to the Group by type checkbox, Space to check it, then Escape,
+    // which closes the panel from there too. The choice is kept for the restart below.
     ps.invoke_open();
     screen.advance(100);
-    // Fonts move the panel's rows a little, so this tries a strip, stopping at the first hit.
-    let hit = (110..=230).step_by(4).any(|y| {
-        screen.click(1180.0, y as f32);
-        ps.get_grouped()
-    });
-    assert!(hit, "no click hit Group by type");
+    screen.press_tab();
+    screen.type_text(" ");
+    assert!(ps.get_grouped(), "Space checks Group by type");
     screen.press_escape();
     assert!(
         !ps.get_visible(),
