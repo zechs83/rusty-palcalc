@@ -47,6 +47,7 @@ pub mod location;
 pub mod log_file;
 pub mod navigation;
 pub mod passive_search;
+pub mod passive_types;
 pub mod path_text;
 pub mod remembered;
 pub mod results;

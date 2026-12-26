@@ -13,6 +13,7 @@
 //!
 //! [`fuzzy`]: crate::fuzzy
 
+use crate::passive_types::{OTHER, TYPES};
 use palcalc_data::{GameData, PassiveIdx};
 
 use crate::fuzzy::weighted_ratio;
@@ -159,6 +160,35 @@ pub fn shown(rows: &[PassiveRow], query: &str, order: Sort) -> Vec<usize> {
     list
 }
 
+/// A search's matches by type ([`crate::passive_types`]): each type with a match, and
+/// its rows (places in `rows`) from strongest to weakest. A row can be under several types.
+pub fn grouped(
+    db: &GameData,
+    rows: &[PassiveRow],
+    matches: &[usize],
+) -> Vec<(&'static str, Vec<usize>)> {
+    let internal = |i: usize| db.passive(rows[i].skill).internal_name.as_str();
+    let mut groups = Vec::new();
+    for (title, names) in TYPES {
+        let found: Vec<usize> = names
+            .iter()
+            .filter_map(|name| matches.iter().copied().find(|&i| internal(i) == *name))
+            .collect();
+        if !found.is_empty() {
+            groups.push((title, found));
+        }
+    }
+    let other: Vec<usize> = matches
+        .iter()
+        .copied()
+        .filter(|&i| !TYPES.iter().any(|(_, names)| names.contains(&internal(i))))
+        .collect();
+    if !other.is_empty() {
+        groups.push((OTHER, other));
+    }
+    groups
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -202,5 +232,33 @@ mod tests {
         assert!(matches("SWIFT", "Swift"));
         assert!(matches("swfit", "Swift"));
         assert!(!matches("zzzz", "Swift"));
+    }
+
+    #[test]
+    fn grouping_keeps_every_match_and_drops_empty_types() {
+        let db = GameData::embedded();
+        let rows = rows(db);
+        let all = grouped(db, &rows, &search(&rows, ""));
+        let mut listed: Vec<usize> = all.iter().flat_map(|(_, g)| g.clone()).collect();
+        listed.sort_unstable();
+        listed.dedup();
+        assert_eq!(listed, (0..rows.len()).collect::<Vec<_>>());
+        let types_of = |name: &str| -> Vec<&str> {
+            all.iter()
+                .filter(|(_, g)| g.iter().any(|&i| rows[i].name == name))
+                .map(|(title, _)| *title)
+                .collect()
+        };
+        assert_eq!(types_of("Legend"), ["Attack", "Defense", "Movement Speed"]);
+        assert_eq!(types_of("Lucky"), ["Attack", "Defense", "Work Speed"]);
+        assert_eq!(types_of("Vampiric"), ["Health Recovery", "Sleep"]);
+        assert!(all.iter().all(|(title, _)| *title != OTHER));
+        // Near matches count too, so other types can come before this one.
+        let work = grouped(db, &rows, &search(&rows, "Work Speed +"));
+        assert!(work.len() < all.len());
+        assert!(work.iter().all(|(_, g)| !g.is_empty()));
+        let (_, speed) = work.iter().find(|(t, _)| *t == "Work Speed").unwrap();
+        let names: Vec<&str> = speed.iter().map(|&i| rows[i].name.as_str()).collect();
+        assert_eq!(names[1..3], ["Remarkable Craftsmanship", "Artisan"]);
     }
 }

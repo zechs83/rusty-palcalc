@@ -402,7 +402,7 @@ export component SearchDropDown inherits Rectangle {
             horizontal-stretch: 1;
             min-width: 0px;
             preferred-width: 0px;
-            Text {
+            chosen := Text {
                 width: 100%;
                 overflow: elide;
                 vertical-alignment: center;
@@ -453,8 +453,10 @@ export component SearchDropDown inherits Rectangle {
         }
     }
 
-    if root.warning-text != "" && !root.popup-open: Tooltip {
-        text: @markdown("\{root.warning-text}");
+    // The whole name when it's too long for the box, and why it can't be used.
+    property <string> cut-off-name: chosen.preferred-width > chosen.width ? root.text : "";
+    if (root.cut-off-name != "" || root.warning-text != "") && !root.popup-open: Tooltip {
+        text: @markdown("\{root.cut-off-name}\n\n\{root.warning-text}");
     }
 
     popup := PopupWindow {
@@ -705,4 +707,95 @@ export component RankIcon inherits Image {
         : #E6E7DF;
     image-fit: contain;
     accessible-role: none;
+}
+
+// The rank icon in a small dark circle, as in the original's passive search.
+export component RankBadge inherits Rectangle {
+    in property <int> rank;
+    width: 19px;
+    height: 19px;
+    border-radius: 9.5px;
+    background: #111217;
+    RankIcon {
+        width: 15px;
+        height: 15px;
+        rank: root.rank;
+    }
+}
+
+// Keeps the keyboard in a window drawn over the app: Escape works wherever the focus is,
+// and Tab past the last control starts again at the first, instead of reaching the page
+// behind. Shift+Tab stops at the first.
+export component ModalFocus inherits Rectangle {
+    callback escaped();
+    // For a window without a text box to start in.
+    public function take-focus() { scope.focus(); }
+    scope := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.escaped();
+                return accept;
+            }
+            if scope.has-focus && (event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift)) {
+                return accept;
+            }
+            reject
+        }
+        @children
+    }
+    // After every control, so Tab lands here last.
+    FocusScope {
+        width: 0;
+        focus-on-click: false;
+        focus-gained => { scope.focus(); }
+    }
+}
+
+// A window drawn over the app: a title with ×, the content, and Close.
+export component Panel inherits Rectangle {
+    in property <string> title;
+    in property <length> panel-width;
+    in property <length> panel-height;
+    callback close();
+    callback escaped();
+
+    background: #000a;
+    TouchArea { }
+    ModalFocus {
+        escaped => { root.escaped(); }
+        Card {
+            width: min(root.panel-width, parent.width - 40px);
+            height: min(root.panel-height, parent.height - 40px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                HorizontalLayout {
+                    Text {
+                        text: root.title;
+                        font-size: 18px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Button {
+                        text: "×";
+                        accessible-label: "Close";
+                        clicked => { root.close(); }
+                    }
+                }
+                @children
+                HorizontalLayout {
+                    alignment: end;
+                    Button {
+                        text: "Close";
+                        primary: true;
+                        min-width: 96px;
+                        clicked => { root.close(); }
+                    }
+                }
+            }
+        }
+    }
 }

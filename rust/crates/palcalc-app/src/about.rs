@@ -38,7 +38,7 @@ pub struct AboutContent {
     pub slint_url: String,
 }
 
-pub const REPO_URL: &str = "https://github.com/zechs83/palcalc";
+pub const REPO_URL: &str = "https://github.com/zechs83/rusty-palcalc";
 pub const ORIGINAL_URL: &str = "https://github.com/tylercamp/palcalc";
 pub const SLINT_URL: &str = "https://slint.dev";
 
@@ -301,8 +301,8 @@ mod tests {
             .flat_map(|line| line.parts.iter())
             .filter_map(|part| part.url.as_deref())
             .collect();
-        assert!(urls.contains(&"https://github.com/zechs83/palcalc/issues"));
-        assert!(urls.contains(&"https://github.com/zechs83/palcalc/releases"));
+        assert!(urls.contains(&"https://github.com/zechs83/rusty-palcalc/issues"));
+        assert!(urls.contains(&"https://github.com/zechs83/rusty-palcalc/releases"));
         assert!(urls.contains(&"https://github.com/tylercamp/palcalc"));
     }
 

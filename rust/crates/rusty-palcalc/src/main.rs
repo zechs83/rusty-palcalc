@@ -168,9 +168,9 @@ fn screenshots(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         }
         app.ui.global::<Solve>().invoke_run();
         shot("15-dashboard-tree")?;
-        app.ui.global::<Dashboard>().set_bred_list_open(true);
+        app.ui.global::<Dashboard>().set_open_list(2);
         shot("16-dashboard-bred-list")?;
-        app.ui.global::<Dashboard>().set_bred_list_open(false);
+        app.ui.global::<Dashboard>().set_open_list(0);
     }
     app.ui.global::<About>().invoke_open();
     shot("17-about")?;

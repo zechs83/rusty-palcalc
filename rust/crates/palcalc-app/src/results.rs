@@ -52,6 +52,14 @@ impl ResultRow {
     }
 }
 
+/// Whether the results table shows its Passive Skills column: only when the results don't
+/// all have the same passives (C# `BreedingResultListViewModel.HiddenIfRedundant`, which
+/// also shows the column for a single result).
+pub fn passives_differ(rows: &[ResultRow]) -> bool {
+    rows.windows(2)
+        .any(|pair| pair[0].passives_label != pair[1].passives_label)
+}
+
 /// A row for each path, fastest first, ranked from 1 (C# `SolverResultsViewModel.Publish`:
 /// time, then breeding steps, wild pals, gold, and the Pal's name ignoring case).
 pub fn rows(solution: &Solution, ctx: &Context) -> Vec<ResultRow> {
@@ -269,5 +277,32 @@ mod tests {
         );
         assert_eq!(format_results_header(1), "1 Result");
         assert_eq!(format_results_header(3), "3 Results");
+    }
+
+    #[test]
+    fn passives_show_only_when_they_differ() {
+        let row = |passives: &str| ResultRow {
+            title_line: String::new(),
+            effort_label: String::new(),
+            steps_label: String::new(),
+            wild_label: String::new(),
+            passives_label: passives.into(),
+            ivs_label: String::new(),
+            path_text: String::new(),
+            effort: Ticks(0),
+            effort_clock: String::new(),
+            steps_count: String::new(),
+            cakes_count: String::new(),
+            input_locations: String::new(),
+            root: 0,
+        };
+        assert!(!passives_differ(&[]));
+        assert!(!passives_differ(&[row("Swift")]));
+        assert!(!passives_differ(&[row("Swift"), row("Swift")]));
+        assert!(passives_differ(&[
+            row("Swift"),
+            row("Swift"),
+            row("Swift, Lucky")
+        ]));
     }
 }

@@ -11,66 +11,16 @@
 //! Slint allows one platform per process, so this is one test that runs the steps in
 //! order.
 
-#[path = "../../palcalc-savegame/tests/common/mod.rs"]
-mod savegame_common;
+mod common;
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
-use palcalc_app::saves::load_save;
+use common::{open, world};
 use palcalc_app::target::{Catalogs, picker_matches};
 use palcalc_data::GameData;
-use rusty_palcalc::app::{App, Background, Options, SAVE_DELAY};
 use rusty_palcalc::headless::{self, Screen};
 use rusty_palcalc::{Dialog, LoadSave, Nav, PassiveSearch, Target};
 use slint::{ComponentHandle, Model};
-
-fn world(root: &Path) -> String {
-    let _ = std::fs::remove_dir_all(root);
-    for (path, bytes) in savegame_common::worlds::files() {
-        let at = root.join(path);
-        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
-        std::fs::write(at, bytes).unwrap();
-    }
-    let db = GameData::embedded();
-    let mut loaded = Vec::new();
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        for e in std::fs::read_dir(&dir).unwrap().flatten() {
-            if e.path().is_dir() {
-                stack.push(e.path());
-            } else if e.file_name() == "Level.sav" {
-                let folder = dir.to_str().unwrap().to_owned();
-                if let Ok(w) = load_save(&folder, "", db) {
-                    loaded.push((w.contents.players.len(), w.contents.pals.len(), folder));
-                }
-            }
-        }
-    }
-    loaded.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)).then(a.2.cmp(&b.2)));
-    loaded
-        .into_iter()
-        .next()
-        .expect("a made-up world that loads")
-        .2
-}
-
-fn open(data: &Path, screen: &Screen) -> App {
-    let app = App::new(Options {
-        data_folder: data.to_path_buf(),
-        home: String::new(),
-        detect: Arc::new(Vec::new),
-        pick: Arc::new(|| None),
-        pick_csv: Arc::new(|| None),
-        pick_crash_log: Arc::new(|| None),
-        background: Background::Inline,
-        save_delay: SAVE_DELAY,
-    })
-    .unwrap();
-    app.ui.show().unwrap();
-    screen.advance(100);
-    app
-}
 
 #[test]
 fn target_tab() {
@@ -300,6 +250,24 @@ fn target_tab() {
     ps.invoke_header_clicked(0);
     ps.invoke_header_clicked(0);
     assert_eq!((ps.get_sort_column(), ps.get_descending()), (0, true));
+    // Grouped: a heading for each type, its skills strongest first. A column click ends it.
+    ps.invoke_searched("Work Speed +".into());
+    let plain = ps.get_rows().row_count();
+    let count_line = ps.get_count_line();
+    ps.invoke_group_toggled();
+    assert!(ps.get_grouped());
+    assert_eq!(ps.get_count_line(), count_line, "each skill counts once");
+    let list: Vec<_> = ps.get_rows().iter().collect();
+    let headings = list.iter().filter(|r| !r.heading.is_empty()).count();
+    // Lucky matches, and is listed under each stat it raises.
+    assert!(headings > 0 && list.len() > plain + headings);
+    assert_eq!(list.iter().filter(|r| r.name == "Lucky").count(), 3);
+    let at = list.iter().position(|r| r.heading == "Work Speed").unwrap();
+    assert_eq!(list[at + 2].name, "Remarkable Craftsmanship");
+    assert_eq!(list[at + 3].name, "Artisan");
+    ps.invoke_header_clicked(1);
+    assert!(!ps.get_grouped());
+    assert_eq!(ps.get_rows().row_count(), plain);
     screen.press_escape();
     assert!(!ps.get_visible(), "Escape closes the panel");
     ps.invoke_open();
@@ -307,6 +275,25 @@ fn target_tab() {
     assert_eq!(ps.get_sort_column(), -1);
     ps.invoke_close();
     assert!(!ps.get_visible());
+
+    // A click on the Group by type checkbox (right of the search box), then Escape, which
+    // closes the panel from there too. The choice is kept for the restart below.
+    ps.invoke_open();
+    screen.advance(100);
+    // Fonts move the panel's rows a little, so this tries a strip, stopping at the first hit.
+    let hit = (110..=230).step_by(4).any(|y| {
+        screen.click(1180.0, y as f32);
+        ps.get_grouped()
+    });
+    assert!(hit, "no click hit Group by type");
+    screen.press_escape();
+    assert!(
+        !ps.get_visible(),
+        "Escape closes the panel from the checkbox"
+    );
+    ps.invoke_open();
+    assert!(ps.get_grouped(), "it stays on when the panel opens again");
+    ps.invoke_close();
 
     t.invoke_iv_edited(0, "101".into());
     assert!(!t.get_hp_ok());
@@ -392,6 +379,95 @@ fn target_tab() {
     assert_eq!(names(&t).len(), builtin.len());
     assert_eq!(names(&t)[0], "Combat Pal");
     assert!(!data.join("presets.json").exists());
+    // The presets window: opens fresh, searches preset and passive names, stays open
+    // behind the name box, and closes with Escape.
+    t.invoke_presets_show();
+    assert!(t.get_presets_open());
+    screen.advance(100);
+    screen.type_text("vampiric");
+    assert_eq!(
+        names(&t),
+        ["Night Shift Worker", "Rancher"],
+        "found by their passive"
+    );
+    let night = t.get_presets().row_data(0).unwrap();
+    assert_eq!(night.required.row_count(), 4);
+    assert_eq!(night.optional.row_count(), 0);
+    t.invoke_preset_rename(night.index);
+    assert!(d.get_visible() && t.get_presets_open());
+    assert_eq!(d.get_title(), "Rename Preset 'Night Shift Worker'");
+    d.invoke_cancel();
+    // Escape cancels only the box on top. After a name box, which had the focus, it still
+    // closes the window.
+    t.invoke_preset_delete(0);
+    screen.advance(100);
+    assert!(d.get_visible());
+    screen.press_escape();
+    assert!(!d.get_visible() && t.get_presets_open());
+    t.invoke_preset_rename(0);
+    screen.advance(100);
+    d.invoke_cancel();
+    screen.advance(100);
+    screen.press_escape();
+    assert!(!t.get_presets_open(), "Escape closes the window");
+    t.invoke_presets_show();
+    assert_eq!(
+        names(&t).len(),
+        builtin.len(),
+        "it opens without the search"
+    );
+    t.invoke_preset_apply(0);
+    assert!(!t.get_presets_open(), "using a preset closes the window");
+
+    // The keyboard: typing goes to the box on top, never to the search behind it.
+    t.invoke_presets_show();
+    screen.advance(100);
+    t.invoke_preset_rename(0);
+    screen.advance(100);
+    screen.type_text("Boss");
+    assert_eq!(d.get_name_text(), "Boss", "it replaces the old name");
+    screen.press_escape();
+    assert!(!d.get_visible() && t.get_presets_open());
+    t.invoke_preset_delete(0);
+    screen.advance(100);
+    screen.type_text("Boss");
+    assert_eq!(t.get_preset_query(), "");
+    screen.press_escape();
+    assert!(!d.get_visible() && t.get_presets_open());
+    // Tab goes from the search to the first preset, and Enter uses it.
+    screen.advance(100);
+    screen.type_text("vampiric");
+    screen.advance(100);
+    t.invoke_reset();
+    screen.press_tab();
+    screen.press_enter();
+    assert!(!t.get_presets_open(), "Enter uses the preset");
+    assert_ne!(t.get_required_queries().row_data(0).unwrap(), "");
+    // Tab never leaves the window: Escape closes it after any number of them. Two presets
+    // make a lap of about a dozen.
+    for tabs in 1..=14 {
+        t.invoke_presets_show();
+        screen.advance(100);
+        screen.type_text("vampiric");
+        screen.advance(100);
+        for _ in 0..tabs {
+            screen.press_tab();
+        }
+        screen.press_escape();
+        assert!(!t.get_presets_open(), "Escape after {tabs} tabs in Presets");
+    }
+    // Opening it again clears the search.
+    t.invoke_presets_show();
+    t.invoke_presets_close();
+    for tabs in 1..=8 {
+        ps.invoke_open();
+        screen.advance(100);
+        for _ in 0..tabs {
+            screen.press_tab();
+        }
+        screen.press_escape();
+        assert!(!ps.get_visible(), "Escape after {tabs} tabs in the search");
+    }
     // Applying one fills the four required boxes.
     t.invoke_reset();
     t.invoke_species_picked(lamball);
@@ -408,7 +484,9 @@ fn target_tab() {
 
     t.invoke_reset();
     t.invoke_species_picked(lamball);
+    assert!(!t.get_can_save_preset(), "no passives to save yet");
     t.invoke_slot_picked(1, 0);
+    assert!(t.get_can_save_preset());
     t.invoke_preset_save_new();
     assert!(d.get_visible() && d.get_asking_name());
     assert!(!d.get_can_save());
@@ -429,6 +507,8 @@ fn target_tab() {
         catalogs.passives[0].name
     );
 
+    // Past the save delay, so settings.json is written before the restart.
+    screen.advance(600);
     drop(app);
     let app = open(&data, &screen);
     let (ls, nav, t) = (
@@ -444,6 +524,17 @@ fn target_tab() {
     assert_eq!(t.get_required_queries().row_data(0).unwrap(), "");
     assert_eq!(names(&t).len(), builtin.len() + 1);
     assert!(names(&t).iter().any(|n| n == "Workers"));
+
+    // Group by type is remembered, and Reset All Settings turns it off.
+    let (ps, dialog) = (app.ui.global::<PassiveSearch>(), app.ui.global::<Dialog>());
+    ps.invoke_open();
+    assert!(ps.get_grouped(), "remembered after a restart");
+    ps.invoke_close();
+    nav.invoke_reset();
+    assert!(dialog.get_visible());
+    dialog.invoke_confirm();
+    ps.invoke_open();
+    assert!(!ps.get_grouped(), "off after Reset All Settings");
 }
 
 /// Clicks down the column until picker `which` is the one that's open. Fonts move the

@@ -45,6 +45,8 @@ pub struct PortableSettings {
     pub filters: Option<FiltersState>,
     /// "Start here next time".
     pub start_on_dashboard: Option<bool>,
+    /// "Group by type" in Search Passive Skills. Rusty PalCalc only.
+    pub group_passives: Option<bool>,
 }
 
 impl Default for PortableSettings {
@@ -58,6 +60,7 @@ impl Default for PortableSettings {
             surgery: None,
             filters: None,
             start_on_dashboard: None,
+            group_passives: None,
         }
     }
 }
@@ -689,6 +692,9 @@ impl PortableSettings {
             })?;
             field(o, "startOnDashboard", &mut s.start_on_dashboard, |v| {
                 opt_bool(v, "startOnDashboard")
+            })?;
+            field(o, "groupPassivesByType", &mut s.group_passives, |v| {
+                opt_bool(v, "groupPassivesByType")
             })
         })
     }
@@ -793,6 +799,7 @@ impl PortableSettings {
             w.end_object();
         }
         w.opt_bool("startOnDashboard", self.start_on_dashboard);
+        w.opt_bool("groupPassivesByType", self.group_passives);
         w.end_object();
         w.finish()
     }
