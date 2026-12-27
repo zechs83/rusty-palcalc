@@ -8,7 +8,7 @@ What changed in each version of Rusty PalCalc, newest first.
   Write it for players, not programmers.
 -->
 
-## Unreleased
+## 0.1.0-beta.7 - Dec 27, 2026
 
 - **Keep working while a search runs.** Targets, settings and Filters no longer lock, and you can look at your other Target Pals and their paths meanwhile. The search keeps using what you had when you pressed Run, and its paths go to the Target Pal it was started for. Only loading another save waits until it ends.
 - **Search for several Target Pals in a row.** While a search runs, Run becomes **Add to Queue**, and **Queue All** on the Breeding Dashboard adds every Target Pal. The queue is listed under your Target Pals, where you can reorder it, remove searches, or clear it. Each search uses the target and settings it was added with. Closing the program with searches left asks first; the queue isn't saved.
