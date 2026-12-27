@@ -40,7 +40,7 @@ fn browse_to_a_game_pass_folder() {
             .filter_map(|(path, data)| Some((path.strip_prefix(folder)?.to_owned(), data)))
             .collect()
     };
-    let account = root.join("wgs/0001_A");
+    let account = root.join("wgs").join("0001_A");
     let mut entries = world("1111", &files("full/world/"));
     entries.extend(world("2222", &files("broken-meta/world/")));
     write_account(&account, &entries);

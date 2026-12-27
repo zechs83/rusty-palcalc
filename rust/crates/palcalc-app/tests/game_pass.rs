@@ -33,7 +33,12 @@ fn text(path: &Path) -> String {
 fn game_pass_saves_in_the_app() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("app-game-pass");
     let _ = std::fs::remove_dir_all(&root);
-    let wgs = root.join("Packages/PocketpairInc.Palworld_x/SystemAppData/wgs");
+    // Joined one by one: the app's paths have only `\` on Windows, and they're compared as text.
+    let wgs = root
+        .join("Packages")
+        .join("PocketpairInc.Palworld_x")
+        .join("SystemAppData")
+        .join("wgs");
     let one = wgs.join("0001_A");
     write_account(&one, &world(FIRST, &files("full/world/")));
 
