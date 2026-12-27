@@ -23,14 +23,6 @@ export struct TargetCardItem {
     no-path: bool,
 }
 
-// One search waiting in the queue.
-export struct QueueItem {
-    index: int,
-    species: string,
-    can-up: bool,
-    can-down: bool,
-}
-
 export struct ResultTableItem {
     index: int,
     effort: string,
@@ -127,7 +119,7 @@ export global Dashboard {
 
     // The Pal being searched for, or empty; then the searches after it.
     in property <string> queue-running;
-    in property <[QueueItem]> queue;
+    in property <[string]> queue;
     in property <bool> can-queue-all;
 
     callback queue-all();
@@ -186,14 +178,14 @@ component QueueList inherits VerticalLayout {
     // Five rows, then it scrolls, so the Target Pals keep most of the pane.
     if Dashboard.queue.length > 0: ListView {
         height: min(Dashboard.queue.length, 5) * 34px;
-        for item in Dashboard.queue: HorizontalLayout {
+        for species[i] in Dashboard.queue: HorizontalLayout {
             height: 34px;
             padding-right: 10px; // (the scroll bar)
             padding-top: 2px;
             padding-bottom: 2px;
             spacing: 4px;
             Text {
-                text: item.species;
+                text: species;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
                 overflow: elide;
@@ -201,22 +193,22 @@ component QueueList inherits VerticalLayout {
             Button {
                 text: "↑";
                 min-width: 28px;
-                enabled: item.can-up;
-                accessible-label: "Search " + item.species + " sooner";
-                clicked => { Dashboard.queue-move(item.index, -1); }
+                enabled: i > 0;
+                accessible-label: "Search " + species + " sooner";
+                clicked => { Dashboard.queue-move(i, -1); }
             }
             Button {
                 text: "↓";
                 min-width: 28px;
-                enabled: item.can-down;
-                accessible-label: "Search " + item.species + " later";
-                clicked => { Dashboard.queue-move(item.index, 1); }
+                enabled: i < Dashboard.queue.length - 1;
+                accessible-label: "Search " + species + " later";
+                clicked => { Dashboard.queue-move(i, 1); }
             }
             Button {
                 text: "×";
                 min-width: 28px;
-                accessible-label: "Remove " + item.species + " from the queue";
-                clicked => { Dashboard.queue-remove(item.index); }
+                accessible-label: "Remove " + species + " from the queue";
+                clicked => { Dashboard.queue-remove(i); }
             }
         }
     }

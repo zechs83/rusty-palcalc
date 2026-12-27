@@ -7,10 +7,12 @@ use std::path::Path;
 use std::sync::Arc;
 
 use palcalc_app::saves::load_save;
+use palcalc_app::target::Catalogs;
 use palcalc_data::GameData;
+use rusty_palcalc::Dashboard;
 use rusty_palcalc::app::{App, Background, Options, SAVE_DELAY};
 use rusty_palcalc::headless::Screen;
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 
 #[allow(dead_code)] // (not every test uses it)
 /// Writes palcalc-savegame's made-up worlds under `root` and returns the folder of the one
@@ -66,4 +68,18 @@ pub fn open_with(data: &Path, screen: &Screen, background: Background) -> App {
     app.ui.show().unwrap();
     screen.advance(100);
     app
+}
+
+/// Where `name` is in the Pal picker.
+#[allow(dead_code)] // (not every test uses it)
+pub fn species(catalogs: &Catalogs, name: &str) -> i32 {
+    let at = catalogs.species.iter().position(|s| s.name == name);
+    at.expect(name) as i32
+}
+
+/// The results table on screen, to compare.
+#[allow(dead_code)] // (not every test uses it)
+pub fn results(app: &App) -> Vec<String> {
+    let d = app.ui.global::<Dashboard>();
+    d.get_results().iter().map(|r| format!("{r:?}")).collect()
 }

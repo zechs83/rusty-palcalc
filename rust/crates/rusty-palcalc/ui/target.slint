@@ -109,7 +109,6 @@ export global Dialog {
 component SkillTab inherits Rectangle {
     in property <string> text;
     in property <bool> selected;
-    in property <bool> enabled: true;
     callback clicked;
     height: 32px;
     accessible-role: tab;
@@ -131,7 +130,6 @@ component SkillTab inherits Rectangle {
         background: root.selected ? Palette.accent-background : transparent;
     }
     TouchArea {
-        enabled: root.enabled;
         clicked => { root.clicked(); }
     }
 }
@@ -234,8 +232,7 @@ export component TargetEditorForm inherits VerticalLayout {
                                 vertical-alignment: center;
                                 horizontal-stretch: 1;
                             }
-                            // Looks passives up by name or description. Read only, so it
-                            // stays available while a search runs.
+                            // Looks passives up by name or description.
                             Button {
                                 text: "🔍";
                                 accessible-label: "Search Passive Skills";

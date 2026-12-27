@@ -5,7 +5,7 @@
 //! time the program starts. Rust sorts by creation order instead, so it always picks the
 //! same paths.
 
-use std::collections::HashMap;
+use crate::fast_hash::HashMap;
 
 use crate::protocol::Location;
 use crate::search::{Kind, NodeId, Search, distinct, total_max_iv};

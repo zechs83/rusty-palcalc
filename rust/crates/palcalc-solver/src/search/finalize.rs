@@ -445,8 +445,8 @@ impl Search<'_> {
         let mut evaluator = Evaluator {
             search: self,
             evals: Vec::new(),
-            cache: HashMap::new(),
-            bounds: HashMap::new(),
+            cache: HashMap::default(),
+            bounds: HashMap::default(),
         };
         let mut inputs = Inputs::default();
         let mut alternatives = Alternatives::default();
@@ -468,7 +468,7 @@ impl Search<'_> {
         }
         let evals = evaluator.evals;
 
-        let mut made = HashMap::new();
+        let mut made = HashMap::default();
         let mut materialized = Vec::new();
         for e in alternatives.results() {
             let id = self.materialize(&evals, e, &mut made);
@@ -583,7 +583,7 @@ impl Search<'_> {
     fn select_final_with_cakes(&self, ids: Vec<NodeId>) -> Vec<NodeId> {
         let mut inputs = Inputs::default();
         let mut order: Vec<(FinalKey, Ticks, i32)> = Vec::new();
-        let mut groups: HashMap<(FinalKey, Ticks, i32), Vec<NodeId>> = HashMap::new();
+        let mut groups: HashMap<(FinalKey, Ticks, i32), Vec<NodeId>> = HashMap::default();
         for id in distinct(ids) {
             let n = self.node(id);
             let key = (inputs.key(self, id), n.effort, n.expected_cakes);

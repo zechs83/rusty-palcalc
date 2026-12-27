@@ -20,6 +20,7 @@ pub mod attacks;
 pub mod breedable;
 pub mod candidates;
 pub mod effort;
+mod fast_hash;
 pub mod game_data;
 pub mod math_check;
 pub mod mechanics;

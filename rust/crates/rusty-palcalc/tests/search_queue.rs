@@ -5,11 +5,11 @@
 
 mod common;
 
+use common::results;
+
 use std::path::PathBuf;
 
-use palcalc_app::dashboard::{
-    CLOSE_TITLE, ENDED_CANCELED, ENDED_EMPTY, SEARCHING, WAITING_CARD, edited_since,
-};
+use palcalc_app::dashboard::{CLOSE_TITLE, Ended, SEARCHING, WAITING_CARD, edited_since};
 use palcalc_app::solve::QUEUED_NOTE;
 use palcalc_app::target::Catalogs;
 use palcalc_data::GameData;
@@ -18,16 +18,11 @@ use rusty_palcalc::{Dashboard, Dialog, LoadSave, Nav, Solve, Target, headless};
 use slint::platform::WindowEvent;
 use slint::{ComponentHandle, Model};
 
-fn results(app: &App) -> Vec<String> {
-    let d = app.ui.global::<Dashboard>();
-    d.get_results().iter().map(|r| format!("{r:?}")).collect()
-}
-
 /// The running search's Pal, then the waiting ones.
 fn queue(app: &App) -> Vec<String> {
     let d = app.ui.global::<Dashboard>();
     std::iter::once(d.get_queue_running().to_string())
-        .chain(d.get_queue().iter().map(|q| q.species.to_string()))
+        .chain(d.get_queue().iter().map(|name| name.to_string()))
         .filter(|name| !name.is_empty())
         .collect()
 }
@@ -50,10 +45,7 @@ fn search_queue() {
     app.ui.global::<Nav>().invoke_select_tab(4);
     screen.advance(100);
     let catalogs = Catalogs::new(GameData::embedded());
-    let species = |name: &str| {
-        let at = catalogs.species.iter().position(|s| s.name == name);
-        at.expect(name) as i32
-    };
+    let species = |name: &str| common::species(&catalogs, name);
     let target = app.ui.global::<Target>();
     let solve = app.ui.global::<Solve>();
     let dash = app.ui.global::<Dashboard>();
@@ -126,8 +118,6 @@ fn search_queue() {
     // Reordering and removing. The ends don't move past the ends.
     solve.invoke_box_edited(1, "2".into());
     dash.invoke_queue_all();
-    let item = |i: usize| dash.get_queue().row_data(i).unwrap();
-    assert!(!item(0).can_up && item(0).can_down && item(1).can_up && !item(1).can_down);
     dash.invoke_queue_move(1, -1);
     assert_eq!(queue(&app), ["Lamball", "Chikipi", "Cattiva"]);
     dash.invoke_queue_move(0, -1);
@@ -156,7 +146,10 @@ fn search_queue() {
     // Cattiva's update (no wild Pals) finds nothing. Its card says so, and Chikipi's
     // search goes on.
     assert!(app.finish_search());
-    assert_eq!(notes(&app), [ENDED_CANCELED, ENDED_EMPTY, SEARCHING]);
+    assert_eq!(
+        notes(&app),
+        [Ended::Canceled.label(), Ended::NoPath.label(), SEARCHING]
+    );
     assert_eq!(queue(&app), ["Chikipi"]);
     assert!(app.finish_search());
     dash.invoke_select_card(2);
