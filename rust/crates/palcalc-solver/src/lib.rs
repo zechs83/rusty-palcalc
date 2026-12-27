@@ -17,12 +17,14 @@
 //!   A Rust panic is caught at the boundary and reported the same way.
 
 pub mod attacks;
+pub mod breedable;
 pub mod candidates;
 pub mod effort;
 pub mod game_data;
 pub mod math_check;
 pub mod mechanics;
 pub mod native;
+pub mod parent_combos;
 pub mod probabilities;
 pub mod protocol;
 pub mod prune;

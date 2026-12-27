@@ -10,6 +10,8 @@ What changed in each version of Rusty PalCalc, newest first.
 
 ## Unreleased
 
+- **New Tools menu with Find All Breedable.** It lists every Pal you can breed from the ones you own, grouped by how many breeding steps it takes, with the parents to use and where they are. It has its own Source Pals boxes, so you can try other choices without changing your Filters.
+- **Combos By Child**, also in the Tools menu. Pick a Pal to see every pair of parents that breeds it: the pairs you can breed now, the ones missing a parent, and whether that parent can be bred or has to be caught. Sort the pairs by IVs, name, or Philanthropist.
 - **Export Save CSV** files open better in Excel. Names with non-English letters show properly, and on Windows the values are separated the way your region setting expects, so they land in their own columns in regions that use semicolons.
 - If the CSV file is still open in another program such as Excel, the message now says to close it and try again.
 - **New Export Save button**, beside Export Save CSV. It puts a copy of your save files in a ZIP, to share or keep. An Xbox / Game Pass save comes out as an ordinary save folder.

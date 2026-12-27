@@ -30,10 +30,14 @@
 //! - the breeding tree ([`tree`], `tests/tree_parity.rs`): cards, connectors, and zoom;
 //! - the About overlay's credits and the license titles ([`about`]);
 //! - Export Save CSV ([`csv_export`], `tests/csv_export_parity.rs`) and Export Save
-//!   ([`save_export`]).
+//!   ([`save_export`]);
+//! - the Tools menu's Find All Breedable ([`breedable_tool`]) and Combos By Child
+//!   ([`combos_tool`], `tests/combos_parity.rs`).
 
 pub mod about;
+pub mod breedable_tool;
 pub mod builtin_presets;
+pub mod combos_tool;
 pub mod crash_log;
 pub mod csv_export;
 pub mod dashboard;

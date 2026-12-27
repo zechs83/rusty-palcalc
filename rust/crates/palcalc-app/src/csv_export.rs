@@ -176,7 +176,7 @@ fn row(world: &WorldContents, db: &GameData, grids: &Grids, p: &PalInstance) -> 
 }
 
 /// The English name, else the data's name (C# `LocalizedNames.GetValueOrElse("en", Name)`).
-fn english(names: &Option<Localized>, name: &str) -> String {
+pub(crate) fn english(names: &Option<Localized>, name: &str) -> String {
     names
         .as_ref()
         .and_then(|n| n.get("en"))
@@ -249,7 +249,7 @@ fn location_text(p: &PalInstance, grids: &Grids) -> String {
 /// C# `PalRefLocationViewModel.LocationOwner`: who to name after "Owned by", or none (Global
 /// Pal Storage and custom containers). In Dimensional Pal Storage it's whoever holds the
 /// storage; at a base or viewing cage of a guild with more than one member, the guild.
-fn owner_text(world: &WorldContents, p: &PalInstance) -> Option<String> {
+pub(crate) fn owner_text(world: &WorldContents, p: &PalInstance) -> Option<String> {
     let kind = p.location.location_type;
     if matches!(kind, LocationType::Custom | LocationType::GlobalPalStorage) {
         return None;
