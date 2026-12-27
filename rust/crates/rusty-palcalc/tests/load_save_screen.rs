@@ -365,8 +365,10 @@ fn export_save_csv(s: &Setup, screen: &Screen, data: &Path) {
         &world.contents,
         GameData::embedded(),
         &Grids::default(),
+        &csv_export::list_separator(),
         csv_export::NEWLINE,
     );
+    let want = format!("{}{want}", csv_export::BOM);
     assert_eq!(std::fs::read_to_string(&file).unwrap(), want);
     assert_eq!(
         ls.get_export_note(),

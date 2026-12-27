@@ -1310,7 +1310,14 @@ impl Inner {
                 return;
             };
             let grids = grids(&s.remembered.game);
-            let text = csv_export::export(&world.contents, self.db, &grids, csv_export::NEWLINE);
+            let text = csv_export::export(
+                &world.contents,
+                self.db,
+                &grids,
+                &csv_export::list_separator(),
+                csv_export::NEWLINE,
+            );
+            let text = format!("{}{text}", csv_export::BOM);
             (text, world.contents.pals.len())
         };
         let pick = self.options.pick_csv.clone();
@@ -1322,7 +1329,7 @@ impl Inner {
                 }
                 Some(match std::fs::write(&path, text) {
                     Ok(()) => Ok(path),
-                    Err(e) => Err((path, e.to_string())),
+                    Err(e) => Err(csv_export::failed_note(&path, &e)),
                 })
             },
             move |me, outcome| {
@@ -1333,7 +1340,7 @@ impl Inner {
                     let mut s = me.state.borrow_mut();
                     (s.export_note, s.export_failed) = match outcome {
                         Ok(path) => (csv_export::done_note(count, &path), false),
-                        Err((path, e)) => (format!("Couldn't write {}: {e}", path.display()), true),
+                        Err(note) => (note, true),
                     };
                 }
                 me.push();

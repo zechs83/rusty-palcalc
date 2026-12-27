@@ -6,9 +6,9 @@
 //! Columns: Pal, Gender, Level, Owner, Location, Map Coords, HP, ATK, DEF, then one
 //! "Passive Skills" column per passive and one "Attack Skills" column per attack of the Pal
 //! with the most (the rest of those headers are blank). Values are quoted; padding cells
-//! are empty, and there is one empty column when no Pal has a passive (or an attack). One
-//! difference: the original separates values with the system's list separator, while Rusty
-//! PalCalc always uses a comma (what the original writes in English).
+//! are empty, and there is one empty column when no Pal has a passive (or an attack).
+//! Like the original, the file starts with a [`BOM`] and separates values with the Windows
+//! region's list separator ([`list_separator`]).
 
 use palcalc_data::{AttackRef, GameData, Gender, Localized, PassiveRef};
 use palcalc_savegame::{ContainerKind, LocationType, PalInstance, WorldContents};
@@ -30,9 +30,20 @@ const HEADERS: [&str; 9] = [
     "DEF",
 ];
 
-/// The whole file. `newline` ends lines (the original uses the system's: "\r\n" on
+/// Goes before the text in the file (C# `Encoding.UTF8`): Excel needs it to show
+/// non-English names properly.
+pub const BOM: &str = "\u{feff}";
+
+/// The whole text, without the [`BOM`]. `separator` goes between values (see
+/// [`list_separator`]). `newline` ends lines (the original uses the system's: "\r\n" on
 /// Windows, "\n" elsewhere; see [`NEWLINE`]). No line break after the last row.
-pub fn export(world: &WorldContents, db: &GameData, grids: &Grids, newline: &str) -> String {
+pub fn export(
+    world: &WorldContents,
+    db: &GameData,
+    grids: &Grids,
+    separator: &str,
+    newline: &str,
+) -> String {
     let rows: Vec<Row> = world
         .pals
         .iter()
@@ -57,12 +68,12 @@ pub fn export(world: &WorldContents, db: &GameData, grids: &Grids, newline: &str
     header.push("Attack Skills".into());
     header.extend(std::iter::repeat_n(String::new(), attack_cols - 1));
 
-    let mut lines = vec![header.join(",")];
+    let mut lines = vec![header.join(separator)];
     for r in &rows {
         let mut cells: Vec<String> = r.simple.iter().map(|v| quote(v)).collect();
         padded(&mut cells, &r.passives, passive_cols);
         padded(&mut cells, &r.attacks, attack_cols);
-        lines.push(cells.join(","));
+        lines.push(cells.join(separator));
     }
     lines.join(newline)
 }
@@ -71,6 +82,53 @@ pub fn export(world: &WorldContents, db: &GameData, grids: &Grids, newline: &str
 pub fn done_note(count: usize, path: &std::path::Path) -> String {
     let pals = if count == 1 { "Pal" } else { "Pals" };
     format!("Exported {count} {pals} to {}.", path.display())
+}
+
+/// The note when a file couldn't be written.
+pub fn failed_note(path: &std::path::Path, error: &std::io::Error) -> String {
+    // ERROR_SHARING_VIOLATION and ERROR_LOCK_VIOLATION: Excel locks the files it has open.
+    if cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33)) {
+        return format!(
+            "Couldn't write {}. It's open in another program. Close it there and try again.",
+            path.display()
+        );
+    }
+    format!("Couldn't write {}: {error}", path.display())
+}
+
+/// What goes between values: the list separator of the Windows region setting, which Excel
+/// goes by (";" in much of Europe; C# `CurrentCulture.TextInfo.ListSeparator`).
+#[cfg(windows)]
+pub fn list_separator() -> String {
+    const LOCALE_SLIST: u32 = 0x0C;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetLocaleInfoEx(name: *const u16, kind: u32, data: *mut u16, len: i32) -> i32;
+    }
+    // Windows allows up to 4 characters, counting the closing null.
+    let mut buffer = [0u16; 16];
+    // SAFETY: a null name means the user's own region, and `buffer` is valid for the length
+    // passed. The result is how many characters were written with the null, or 0 on failure.
+    let written = unsafe {
+        GetLocaleInfoEx(
+            std::ptr::null(),
+            LOCALE_SLIST,
+            buffer.as_mut_ptr(),
+            buffer.len() as i32,
+        )
+    };
+    let len = usize::try_from(written).unwrap_or(0).saturating_sub(1);
+    let text = String::from_utf16_lossy(&buffer[..len]);
+    match text.trim() {
+        "" => ",".into(),
+        separator => separator.into(),
+    }
+}
+
+/// What goes between values: a comma, as there is no such region setting outside Windows.
+#[cfg(not(windows))]
+pub fn list_separator() -> String {
+    ",".into()
 }
 
 /// The line break the original writes on this system (.NET `Environment.NewLine`).
@@ -320,6 +378,28 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_write_says_why() {
+        let path = std::path::Path::new("Pals.csv");
+        let missing = std::io::Error::other("no such folder");
+        assert_eq!(
+            failed_note(path, &missing),
+            "Couldn't write Pals.csv: no such folder"
+        );
+        #[cfg(windows)]
+        assert_eq!(
+            failed_note(path, &std::io::Error::from_raw_os_error(32)),
+            "Couldn't write Pals.csv. It's open in another program. Close it there and try again."
+        );
+    }
+
+    #[test]
+    fn the_separator_is_never_blank() {
+        let separator = list_separator();
+        assert!(!separator.is_empty());
+        assert_eq!(separator, separator.trim());
+    }
+
+    #[test]
     fn numbers_like_dotnet() {
         assert_eq!(n0(0.0), "0");
         assert_eq!(n0(0.5), "0");
@@ -369,7 +449,10 @@ mod tests {
             pals: vec![pal],
             ..Default::default()
         };
-        let text = export(&world, db, &Grids::default(), "\n");
+        let text = export(&world, db, &Grids::default(), ",", "\n");
+        // Another separator changes only what's between the values.
+        let semicolons = export(&world, db, &Grids::default(), ";", "\n");
+        assert_eq!(semicolons, text.replace(',', ";"));
         let lines: Vec<&str> = text.lines().collect();
         let legend_name = english(
             &db.passive(legend).localized_names,
@@ -395,6 +478,7 @@ mod tests {
             &WorldContents::default(),
             GameData::embedded(),
             &Grids::default(),
+            ",",
             "\n",
         );
         assert_eq!(

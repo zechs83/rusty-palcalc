@@ -149,7 +149,7 @@ static class CsvDump
         // CSVExporter.Export. One column stays when no Pal has a passive (or an attack).
         var maxPassives = Math.Max(1, rows.Select(r => r.Passives.Count).DefaultIfEmpty(0).Max());
         var maxAttacks = Math.Max(1, rows.Select(r => r.Attacks.Count).DefaultIfEmpty(0).Max());
-        var separator = CultureInfo.CurrentUICulture.TextInfo.ListSeparator.Trim();
+        var separator = CultureInfo.CurrentCulture.TextInfo.ListSeparator.Trim();
         var header = new List<string> { "Pal", "Gender", "Level", "Owner", "Location", "Map Coords", "HP", "ATK", "DEF", "Passive Skills" };
         header.AddRange(Enumerable.Repeat("", maxPassives - 1));
         header.Add("Attack Skills");
