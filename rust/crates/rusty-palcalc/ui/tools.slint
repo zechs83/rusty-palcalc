@@ -1,0 +1,352 @@
+// The Tools menu and its window, Find All Breedable: every Pal that can be bred from the
+// chosen ones, grouped by breeding steps. The window works on its own copy of the Source
+// Pals and Gender Reversers boxes, so changing them here doesn't touch the Filters tab or
+// a search. Rust fills Tools (src/app.rs) from palcalc-app's breedable_tool module.
+import { Button, LineEdit, ScrollView, Palette } from "std-widgets.slint";
+import { Theme, MutedText, Panel, Check } from "widgets.slint";
+import { TreeRowItem, ContainerItem, SourcePalsList } from "filters.slint";
+import { MenuRow } from "help_menu.slint";
+import { SolveHelp } from "solve.slint";
+
+// A parent, or the best owned Pal of a species. An empty `place` means it has to be bred
+// first (for a parent), or that there's nothing to show.
+export struct ToolPalItem {
+    name: string,
+    gender: string,
+    owner: string,
+    place: string,
+    details: string,
+}
+
+export struct BreedableCardItem {
+    name: string,
+    portrait: image,
+    // Three lines: HP, ATK, DEF. Empty for a Pal that can't be reached.
+    ivs: string,
+    // The search box matches it.
+    highlighted: bool,
+    has-parents: bool,
+    parent1: ToolPalItem,
+    parent2: ToolPalItem,
+    owned: ToolPalItem,
+}
+
+export struct BreedableGroupItem {
+    title: string,
+    highlighted: bool,
+    // Its cards show two parents, so they're wider.
+    bred: bool,
+    cards: [BreedableCardItem],
+}
+
+export global Tools {
+    in property <bool> can-open;
+    in property <bool> visible;
+    // The answer is being worked out.
+    in property <bool> working;
+    in property <string> query;
+    in property <bool> show-ivs;
+    in property <bool> reversers;
+    in property <string> summary;
+    in property <[TreeRowItem]> tree;
+    in property <[ContainerItem]> containers;
+    in property <[BreedableGroupItem]> groups;
+    callback open-breedable();
+    callback close();
+    callback run();
+    callback searched(text: string);
+    callback show-ivs-toggled();
+    callback reversers-toggled();
+    callback tree-clicked(guild: int, player: int);
+    callback container-clicked(index: int);
+}
+
+// The Tools button and its menu, which opens below it, lined up on its right edge.
+export component ToolsButton inherits Rectangle {
+    width: button.preferred-width;
+    height: button.preferred-height;
+
+    button := Button {
+        width: parent.width;
+        height: parent.height;
+        text: "Tools";
+        clicked => { menu.show(); }
+    }
+
+    menu := PopupWindow {
+        x: root.width - 260px;
+        y: root.height + 4px;
+        width: 260px;
+        height: rows.preferred-height;
+
+        Rectangle {
+            background: Palette.alternate-background;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Palette.border;
+            drop-shadow-blur: 12px;
+            drop-shadow-color: #0008;
+
+            rows := VerticalLayout {
+                padding: 6px;
+                spacing: 2px;
+                MenuRow {
+                    text: "Find All Breedable";
+                    enabled: Tools.can-open;
+                    help: "See every Pal you can breed from the ones you own, and how many steps it takes.";
+                    clicked => { Tools.open-breedable(); }
+                }
+            }
+        }
+    }
+}
+
+component SmallText inherits Text {
+    font-size: 11px;
+    overflow: elide;
+}
+
+// Who holds an owned Pal and where, with the rest in a tooltip.
+component PalPlace inherits VerticalLayout {
+    in property <ToolPalItem> pal;
+    if root.pal.owner != "": SmallText {
+        text: root.pal.owner;
+        color: Theme.muted;
+    }
+    SmallText {
+        text: root.pal.place;
+        color: Theme.muted;
+    }
+}
+
+component ParentView inherits Rectangle {
+    in property <ToolPalItem> pal;
+    VerticalLayout {
+        alignment: center;
+        Text {
+            text: root.pal.gender == "" ? root.pal.name : root.pal.name + " " + root.pal.gender;
+            font-size: 12px;
+            overflow: elide;
+        }
+        if root.pal.place != "": PalPlace { pal: root.pal; }
+        if root.pal.place == "": SmallText {
+            text: "Needs to be bred first";
+            color: Theme.notice-text;
+        }
+    }
+    if root.pal.details != "": Tooltip { text: @markdown("\{root.pal.details}"); }
+}
+
+component BreedableCard inherits Rectangle {
+    in property <BreedableCardItem> card;
+    border-radius: 10px;
+    border-width: 2px;
+    border-color: root.card.highlighted ? Theme.notice-border : Palette.border;
+    background: root.card.highlighted ? Theme.notice-background : Palette.alternate-background;
+    HorizontalLayout {
+        padding: 9px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: start;
+            Rectangle {
+                width: 50px;
+                height: 50px;
+                border-radius: 25px;
+                border-width: 1px;
+                border-color: Palette.border;
+                clip: true;
+                Image {
+                    width: 100%;
+                    height: 100%;
+                    source: root.card.portrait;
+                    image-fit: contain;
+                }
+            }
+        }
+        name-side := Rectangle {
+            horizontal-stretch: 2;
+            preferred-width: 0;
+            VerticalLayout {
+                alignment: start;
+                Text {
+                    text: root.card.name;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                if Tools.show-ivs && root.card.ivs != "": Text {
+                    text: root.card.ivs;
+                    font-size: 11px;
+                }
+                if root.card.owned.place != "": PalPlace { pal: root.card.owned; }
+            }
+            if root.card.owned.details != "": Tooltip { text: @markdown("\{root.card.owned.details}"); }
+        }
+        if root.card.has-parents: VerticalLayout {
+            horizontal-stretch: 3;
+            preferred-width: 0;
+            spacing: 4px;
+            ParentView { vertical-stretch: 1; pal: root.card.parent1; }
+            ParentView { vertical-stretch: 1; pal: root.card.parent2; }
+        }
+    }
+}
+
+export component BreedableOverlay inherits Panel {
+    title: "Find All Breedable";
+    panel-width: 1420px;
+    panel-height: 840px;
+    close => { Tools.close(); }
+    escaped => { Tools.close(); }
+    // The Tools menu gives the keyboard back to its button as it closes, which is after
+    // this window opens, so the search box takes it a moment later.
+    Timer {
+        interval: 10ms;
+        running: true;
+        triggered => {
+            self.running = false;
+            search.focus();
+        }
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        Text {
+            text: "Search";
+            vertical-alignment: center;
+        }
+        search := LineEdit {
+            max-width: 280px;
+            text: Tools.query;
+            placeholder-text: "Pal name";
+            accessible-label: "Search Pals";
+            edited(value) => { Tools.searched(value); }
+        }
+        Rectangle { }
+        Check {
+            horizontal-stretch: 0;
+            text: "Use Gender Reversers";
+            help: SolveHelp.reversers;
+            state: Tools.reversers ? 1 : 0;
+            clicked => { Tools.reversers-toggled(); }
+        }
+        Check {
+            horizontal-stretch: 0;
+            text: "Show IVs";
+            state: Tools.show-ivs ? 1 : 0;
+            clicked => { Tools.show-ivs-toggled(); }
+        }
+        Button {
+            text: "Run";
+            primary: true;
+            enabled: !Tools.working;
+            clicked => { Tools.run(); }
+            Tooltip { text: @markdown("Work it out again with the Source Pals and settings chosen here."); }
+        }
+    }
+    HorizontalLayout {
+        vertical-stretch: 1;
+        spacing: 12px;
+        // The groups; a click scrolls to one.
+        VerticalLayout {
+            width: 160px;
+            alignment: start;
+            spacing: 2px;
+            for group[i] in Tools.groups: contents-row := Rectangle {
+                height: 30px;
+                border-radius: 4px;
+                background: group.highlighted ? Theme.notice-background
+                    : contents-area.has-hover ? Palette.accent-background.transparentize(0.7) : transparent;
+                border-width: group.highlighted ? 1px : 0px;
+                border-color: Theme.notice-border;
+                accessible-role: button;
+                accessible-label: "Go to " + group.title;
+                accessible-action-default => { list.go-to = i; }
+                Text {
+                    x: 8px;
+                    width: parent.width - 16px;
+                    height: 100%;
+                    text: group.title;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                contents-area := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { list.go-to = i; }
+                }
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            border-width: 1px;
+            border-color: Theme.card-border;
+            border-radius: 6px;
+            clip: true;
+            if Tools.working: MutedText {
+                text: "Working…";
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            list := ScrollView {
+                // The group to scroll to; each group watches for its own number.
+                in-out property <int> go-to: -1;
+                visible: !Tools.working;
+                VerticalLayout {
+                    width: list.visible-width;
+                    alignment: start;
+                    // Scroll by the real height of the groups.
+                    min-height: self.preferred-height;
+                    padding: 10px;
+                    spacing: 14px;
+                    for group[i] in Tools.groups: section := VerticalLayout {
+                        // Cards fill the width: bred ones at least 380px, the others 185px.
+                        property <int> columns: max(1, floor((self.width + 10px) / (group.bred ? 390px : 195px)));
+                        property <length> card-width: (self.width + 10px) / self.columns - 10px;
+                        property <length> card-height: group.bred ? 122px : Tools.show-ivs ? 116px : 72px;
+                        property <bool> wanted: list.go-to == i;
+                        changed wanted => {
+                            if self.wanted {
+                                list.content-y = -min(self.y, max(0px, list.content-height - list.visible-height));
+                                list.go-to = -1;
+                            }
+                        }
+                        spacing: 6px;
+                        Text {
+                            text: group.title;
+                            font-size: 15px;
+                            font-weight: 600;
+                        }
+                        Rectangle {
+                            height: ceil(group.cards.length / section.columns) * (section.card-height + 10px) - 10px;
+                            for card[k] in group.cards: BreedableCard {
+                                x: Math.mod(k, section.columns) * (section.card-width + 10px);
+                                y: floor(k / section.columns) * (section.card-height + 10px);
+                                width: section.card-width;
+                                height: section.card-height;
+                                card: card;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        VerticalLayout {
+            width: 260px;
+            spacing: 6px;
+            Text {
+                text: "Source Pals";
+                font-weight: 600;
+            }
+            ScrollView {
+                VerticalLayout {
+                    width: parent.visible-width;
+                    SourcePalsList {
+                        summary: Tools.summary;
+                        tree: Tools.tree;
+                        containers: Tools.containers;
+                        tree-clicked(guild, player) => { Tools.tree-clicked(guild, player); }
+                        container-clicked(index) => { Tools.container-clicked(index); }
+                    }
+                }
+            }
+        }
+    }
+}

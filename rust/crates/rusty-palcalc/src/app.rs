@@ -36,6 +36,7 @@ use std::time::{Duration, Instant};
 
 use palcalc_app::Grids;
 use palcalc_app::about::{self, AboutContent, AboutLine};
+use palcalc_app::breedable_tool;
 use palcalc_app::csv_export;
 use palcalc_app::dashboard::{
     EMPTY_MESSAGE, EMPTY_TITLE, RESET_CONFIRM, RESET_MESSAGE, RESET_TITLE, SEARCH_STOPPED_DELETED,
@@ -55,8 +56,8 @@ use palcalc_app::navigation::{self, NavState};
 use palcalc_app::passive_search;
 use palcalc_app::remembered::CONTAINER_KEYS;
 use palcalc_app::remembered::{
-    GameBox, GameSettingsBoxes, Preset, Remembered, SolverBoxes, SurgeryChoices, is_blank,
-    same_path,
+    FilterChoices, GameBox, GameSettingsBoxes, Preset, Remembered, SolverBoxes, SurgeryChoices,
+    is_blank, same_path,
 };
 use palcalc_app::results::{self, ResultRow, format_results_header};
 use palcalc_app::saved_paths::{self, OLDER_SAVE_NOTE, PathsFile, SavedPaths};
@@ -89,11 +90,12 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, Vec
 
 use crate::portraits::portrait;
 use crate::{
-    About, AboutLineItem, AboutPartItem, AboutTranslationItem, ContainerItem, Crash, Dashboard,
-    Dialog, DropItem, Filters, HelpMenu, LicenseItem, LoadSave, MainWindow, Nav, PalCheckItem,
-    PalRowItem, PassiveSearch, PassiveSearchRow, PathItem, PlayerFilesItem, PresetItem,
-    PresetPassive, ResultTableItem, SaveChoiceItem, Solve, SurgeryItem, Target, TargetCardItem,
-    TreeCardItem, TreePairItem, TreePassiveItem, TreeRowItem,
+    About, AboutLineItem, AboutPartItem, AboutTranslationItem, BreedableCardItem,
+    BreedableGroupItem, ContainerItem, Crash, Dashboard, Dialog, DropItem, Filters, HelpMenu,
+    LicenseItem, LoadSave, MainWindow, Nav, PalCheckItem, PalRowItem, PassiveSearch,
+    PassiveSearchRow, PathItem, PlayerFilesItem, PresetItem, PresetPassive, ResultTableItem,
+    SaveChoiceItem, Solve, SurgeryItem, Target, TargetCardItem, ToolPalItem, Tools, TreeCardItem,
+    TreePairItem, TreePassiveItem, TreeRowItem,
 };
 
 /// One fade of the results highlight. The same time as `GlowBorder` in `ui/widgets.slint`.
@@ -292,6 +294,23 @@ struct State {
     passive_search_open: bool,
     passive_search_query: String,
     passive_search_sort: passive_search::Sort,
+    /// The open Tools window, or `None`.
+    tool: Option<ToolWindow>,
+    /// Its search text and Show IVs box, kept until the app closes.
+    tool_query: String,
+    tool_show_ivs: bool,
+    /// Bumped when a tool runs or closes, so a late answer is dropped.
+    tool_run: u64,
+}
+
+/// Find All Breedable's window: its own copy of the Source Pals and Gender Reversers
+/// boxes (made when it opens, never saved), and the last answer.
+struct ToolWindow {
+    tree: Vec<GuildNode>,
+    choices: FilterChoices,
+    reversers: bool,
+    working: bool,
+    groups: Vec<breedable_tool::Group>,
 }
 
 /// What the tree last drew, so a later push can skip the layout.
@@ -347,6 +366,9 @@ struct Inner {
     /// Every standard passive for the Search Passive Skills panel, in name order.
     passive_rows: Vec<passive_search::PassiveRow>,
     passive_search_model: Rc<VecModel<PassiveSearchRow>>,
+    tool_tree_model: Rc<VecModel<TreeRowItem>>,
+    tool_container_model: Rc<VecModel<ContainerItem>>,
+    breedable_model: Rc<VecModel<BreedableGroupItem>>,
     /// Built once from the embedded game data. `None` if that build failed.
     solver: Option<Arc<SolverData>>,
     surgery_model: Rc<VecModel<SurgeryItem>>,
@@ -490,6 +512,10 @@ impl App {
                 passive_search_open: false,
                 passive_search_query: String::new(),
                 passive_search_sort: passive_search::Sort::default(),
+                tool: None,
+                tool_query: String::new(),
+                tool_show_ivs: false,
+                tool_run: 0,
             }),
             save_timer: Timer::default(),
             tree_model: Rc::new(VecModel::default()),
@@ -499,6 +525,9 @@ impl App {
             picker_model: Rc::new(VecModel::default()),
             passive_rows: passive_search::rows(db),
             passive_search_model: Rc::new(VecModel::default()),
+            tool_tree_model: Rc::new(VecModel::default()),
+            tool_container_model: Rc::new(VecModel::default()),
+            breedable_model: Rc::new(VecModel::default()),
             solver: match SolverData::new(db) {
                 Ok(solver) => Some(Arc::new(solver)),
                 Err(error) => {
@@ -520,6 +549,10 @@ impl App {
         filters.set_containers(ModelRc::from(inner.container_model.clone()));
         filters.set_wild_pals(ModelRc::from(inner.pal_models[0].clone()));
         filters.set_bred_pals(ModelRc::from(inner.pal_models[1].clone()));
+        let tools = ui.global::<Tools>();
+        tools.set_tree(ModelRc::from(inner.tool_tree_model.clone()));
+        tools.set_containers(ModelRc::from(inner.tool_container_model.clone()));
+        tools.set_groups(ModelRc::from(inner.breedable_model.clone()));
         ui.global::<Target>()
             .set_picker_items(ModelRc::from(inner.picker_model.clone()));
         let solve = ui.global::<Solve>();
@@ -722,6 +755,18 @@ fn connect(ui: &MainWindow, inner: &Rc<Inner>) {
         .passive_search_group_toggled());
     on!(passives, on_header_clicked, |me, column| me
         .passive_search_sorted(column));
+    let tools = ui.global::<Tools>();
+    on!(tools, on_open_breedable, |me| me.open_breedable());
+    on!(tools, on_close, |me| me.close_tool());
+    on!(tools, on_run, |me| me.run_tool());
+    on!(tools, on_searched, |me, text| me.tool_searched(&text));
+    on!(tools, on_show_ivs_toggled, |me| me.tool_show_ivs_toggled());
+    on!(tools, on_reversers_toggled, |me| me
+        .tool_reversers_toggled());
+    on!(tools, on_tree_clicked, |me, guild, player| me
+        .tool_tree_clicked(guild, player));
+    on!(tools, on_container_clicked, |me, index| me
+        .tool_container_clicked(index));
     let solve = ui.global::<Solve>();
     on!(solve, on_box_edited, |me, which, text| me
         .box_edited(which, &text));
@@ -1437,17 +1482,8 @@ impl Inner {
                 return;
             }
             let s = &mut *s;
-            let Some(g) = usize::try_from(guild).ok().and_then(|g| s.tree.get_mut(g)) else {
+            if !click_tree(&mut s.tree, guild, player) {
                 return;
-            };
-            match usize::try_from(player) {
-                Err(_) => g.click(),
-                Ok(p) => {
-                    let Some(node) = g.players.get_mut(p) else {
-                        return;
-                    };
-                    node.checked = !node.checked;
-                }
             }
             let folder = s.remembered.world_folder.clone();
             remember_checked(&mut s.remembered.filters, folder.as_deref(), &s.tree);
@@ -1461,15 +1497,9 @@ impl Inner {
             if s.solve_running {
                 return;
             }
-            let Some(&key) = usize::try_from(index)
-                .ok()
-                .and_then(|i| CONTAINER_KEYS.get(i))
-            else {
+            if !click_container(&mut s.remembered.filters, index) {
                 return;
-            };
-            let filters = &mut s.remembered.filters;
-            let on = filters.containers.iter().any(|&(k, on)| k == key && on);
-            set_container(filters, key, !on);
+            }
         }
         self.filters_changed();
     }
@@ -2432,40 +2462,11 @@ impl Inner {
         f.set_player_help(summary.player_help.into());
         f.set_can_edit(!s.solve_running);
 
-        let mut tree = Vec::new();
-        for (g, guild) in s.tree.iter().enumerate() {
-            tree.push(TreeRowItem {
-                label: guild.label.as_str().into(),
-                state: match guild.state() {
-                    Some(false) => 0,
-                    Some(true) => 1,
-                    None => 2,
-                },
-                guild: g as i32,
-                player: -1,
-            });
-            for (p, player) in guild.players.iter().enumerate() {
-                tree.push(TreeRowItem {
-                    label: player.label.as_str().into(),
-                    state: i32::from(player.checked),
-                    guild: g as i32,
-                    player: p as i32,
-                });
-            }
-        }
-        update_model(&self.tree_model, tree);
-
-        let filter = selection(&s.tree, choices);
-        let containers = container_rows(world, &filter, choices)
-            .into_iter()
-            .map(|c| ContainerItem {
-                label: c.label.into(),
-                count: c.count_label.into(),
-                hint: c.hint.into(),
-                included: c.included,
-            })
-            .collect();
-        update_model(&self.container_model, containers);
+        update_model(&self.tree_model, tree_items(&s.tree));
+        update_model(
+            &self.container_model,
+            container_items(world, &s.tree, choices),
+        );
 
         for (i, wild) in [true, false].into_iter().enumerate() {
             let list = if wild {
@@ -3314,6 +3315,7 @@ impl Inner {
         help.set_exporting(s.crash_log_exporting);
         help.set_notice(s.crash_log_notice.as_str().into());
         help.set_notice_failed(s.crash_log_failed);
+        ui.global::<Tools>().set_can_open(has_save && !s.loading);
         drop(s);
         self.push_slot_warnings();
         self.push_about();
@@ -3716,6 +3718,172 @@ impl Inner {
         drop(s);
         self.mark_settings();
         self.push_passive_search();
+    }
+
+    // --- Tools ---
+
+    /// Opens Find All Breedable on a fresh copy of the Filters and Gender Reversers boxes,
+    /// and runs it, as the original does.
+    fn open_breedable(self: &Rc<Self>) {
+        {
+            let mut s = self.state.borrow_mut();
+            if s.world.is_none() || s.loading {
+                return;
+            }
+            s.tool = Some(ToolWindow {
+                tree: s.tree.clone(),
+                choices: s.remembered.filters.clone(),
+                reversers: s.remembered.surgery.use_gender_reversers,
+                working: false,
+                groups: Vec::new(),
+            });
+        }
+        self.run_tool();
+    }
+
+    fn close_tool(&self) {
+        {
+            let mut s = self.state.borrow_mut();
+            s.tool = None;
+            s.tool_run += 1;
+        }
+        self.breedable_model.set_vec(Vec::new());
+        self.push_tool();
+    }
+
+    /// Works out the answer on another thread, from the boxes as they are now.
+    fn run_tool(self: &Rc<Self>) {
+        let (run, job) = {
+            let mut s = self.state.borrow_mut();
+            let s = &mut *s;
+            let (Some(tool), Some(world)) = (&mut s.tool, &s.world) else {
+                return;
+            };
+            tool.working = true;
+            s.tool_run += 1;
+            let (db, reversers) = (self.db, tool.reversers);
+            let grids = grids(&s.remembered.game);
+            let contents = world.contents.clone();
+            let places = source_pals(Some(&contents), &tool.tree, &tool.choices);
+            let job = move || breedable_tool::run(db, &contents, &places, &grids, reversers);
+            (s.tool_run, job)
+        };
+        self.push_tool();
+        self.spawn(job, move |me, groups| {
+            {
+                let mut s = me.state.borrow_mut();
+                if s.tool_run != run {
+                    return;
+                }
+                let Some(tool) = &mut s.tool else {
+                    return;
+                };
+                tool.working = false;
+                tool.groups = groups;
+            }
+            me.breedable_model.set_vec(Vec::new());
+            me.push_tool();
+            me.push_breedable();
+        });
+    }
+
+    fn tool_searched(&self, text: &str) {
+        text.clone_into(&mut self.state.borrow_mut().tool_query);
+        self.push_tool();
+        self.push_breedable();
+    }
+
+    fn tool_show_ivs_toggled(&self) {
+        {
+            let mut s = self.state.borrow_mut();
+            s.tool_show_ivs = !s.tool_show_ivs;
+        }
+        self.push_tool();
+    }
+
+    /// The boxes only change the next Run, as in the original.
+    fn tool_reversers_toggled(&self) {
+        if let Some(tool) = &mut self.state.borrow_mut().tool {
+            tool.reversers = !tool.reversers;
+        }
+        self.push_tool();
+    }
+
+    fn tool_tree_clicked(&self, guild: i32, player: i32) {
+        if let Some(tool) = &mut self.state.borrow_mut().tool {
+            click_tree(&mut tool.tree, guild, player);
+        }
+        self.push_tool();
+    }
+
+    fn tool_container_clicked(&self, index: i32) {
+        if let Some(tool) = &mut self.state.borrow_mut().tool {
+            click_container(&mut tool.choices, index);
+        }
+        self.push_tool();
+    }
+
+    /// The Tools window's boxes.
+    fn push_tool(&self) {
+        let ui = self.ui();
+        let s = self.state.borrow();
+        let t = ui.global::<Tools>();
+        t.set_visible(s.tool.is_some());
+        let Some(tool) = &s.tool else {
+            return;
+        };
+        let world = s.world.as_ref().map(|w| &w.contents);
+        let included = source_pals(world, &tool.tree, &tool.choices).len();
+        t.set_working(tool.working);
+        t.set_query(s.tool_query.as_str().into());
+        t.set_show_ivs(s.tool_show_ivs);
+        t.set_reversers(tool.reversers);
+        t.set_summary(filters_summary(world, included).included.into());
+        update_model(&self.tool_tree_model, tree_items(&tool.tree));
+        update_model(
+            &self.tool_container_model,
+            container_items(world, &tool.tree, &tool.choices),
+        );
+    }
+
+    /// Its cards, with the search's matches marked. Changes them in place, so typing in
+    /// the search box doesn't draw every card again.
+    fn push_breedable(&self) {
+        let s = self.state.borrow();
+        let Some(tool) = &s.tool else {
+            return;
+        };
+        let groups = tool
+            .groups
+            .iter()
+            .enumerate()
+            .map(|(i, group)| {
+                let items: Vec<BreedableCardItem> = group
+                    .cards
+                    .iter()
+                    .map(|c| breedable_card_item(c, &s.tool_query))
+                    .collect();
+                let highlighted = items.iter().any(|c| c.highlighted);
+                let shown = self.breedable_model.row_data(i).map(|g| g.cards);
+                let model = shown
+                    .as_ref()
+                    .and_then(|m| m.as_any().downcast_ref::<VecModel<BreedableCardItem>>());
+                let cards = match (model, &shown) {
+                    (Some(model), Some(shown)) => {
+                        update_model(model, items);
+                        shown.clone()
+                    }
+                    _ => ModelRc::new(VecModel::from(items)),
+                };
+                BreedableGroupItem {
+                    title: group.title.as_str().into(),
+                    highlighted,
+                    bred: group.cards.iter().any(|c| c.parents.is_some()),
+                    cards,
+                }
+            })
+            .collect();
+        update_model(&self.breedable_model, groups);
     }
 
     fn push_passive_search(&self) {
@@ -4231,6 +4399,114 @@ fn update_model<T: Clone + PartialEq + 'static>(model: &VecModel<T>, items: Vec<
         }
     } else {
         model.set_vec(items);
+    }
+}
+
+/// A click on a guild's box (`player` -1) or a player's. False when there's no such box.
+fn click_tree(tree: &mut [GuildNode], guild: i32, player: i32) -> bool {
+    let Some(guild) = usize::try_from(guild).ok().and_then(|g| tree.get_mut(g)) else {
+        return false;
+    };
+    match usize::try_from(player) {
+        Err(_) => guild.click(),
+        Ok(p) => {
+            let Some(node) = guild.players.get_mut(p) else {
+                return false;
+            };
+            node.checked = !node.checked;
+        }
+    }
+    true
+}
+
+/// A click on a container's box. False when there's no such box.
+fn click_container(choices: &mut FilterChoices, index: i32) -> bool {
+    let Some(&key) = usize::try_from(index)
+        .ok()
+        .and_then(|i| CONTAINER_KEYS.get(i))
+    else {
+        return false;
+    };
+    let on = choices.containers.iter().any(|&(k, on)| k == key && on);
+    set_container(choices, key, !on);
+    true
+}
+
+/// The guild and player boxes as rows.
+fn tree_items(tree: &[GuildNode]) -> Vec<TreeRowItem> {
+    let mut rows = Vec::new();
+    for (g, guild) in tree.iter().enumerate() {
+        rows.push(TreeRowItem {
+            label: guild.label.as_str().into(),
+            state: match guild.state() {
+                Some(false) => 0,
+                Some(true) => 1,
+                None => 2,
+            },
+            guild: g as i32,
+            player: -1,
+        });
+        for (p, player) in guild.players.iter().enumerate() {
+            rows.push(TreeRowItem {
+                label: player.label.as_str().into(),
+                state: i32::from(player.checked),
+                guild: g as i32,
+                player: p as i32,
+            });
+        }
+    }
+    rows
+}
+
+/// The container boxes, with how many Pals each has for the checked guilds and players.
+fn container_items(
+    world: Option<&palcalc_savegame::WorldContents>,
+    tree: &[GuildNode],
+    choices: &FilterChoices,
+) -> Vec<ContainerItem> {
+    container_rows(world, &selection(tree, choices), choices)
+        .into_iter()
+        .map(|c| ContainerItem {
+            label: c.label.into(),
+            count: c.count_label.into(),
+            hint: c.hint.into(),
+            included: c.included,
+        })
+        .collect()
+}
+
+fn tool_pal_item(name: &str, owned: Option<&breedable_tool::OwnedCard>) -> ToolPalItem {
+    ToolPalItem {
+        name: name.into(),
+        gender: owned.map_or("", |o| o.gender_symbol.as_str()).into(),
+        owner: owned.map_or("", |o| o.owner.as_str()).into(),
+        place: owned.map_or("", |o| o.place.as_str()).into(),
+        details: owned.map_or("", |o| o.details.as_str()).into(),
+    }
+}
+
+fn breedable_card_item(card: &breedable_tool::Card, query: &str) -> BreedableCardItem {
+    let parent = |i: usize| {
+        card.parents
+            .as_ref()
+            .map_or_else(ToolPalItem::default, |p| {
+                tool_pal_item(&p[i].name, p[i].owned.as_ref())
+            })
+    };
+    BreedableCardItem {
+        name: card.name.as_str().into(),
+        portrait: portrait(&card.internal_name),
+        ivs: card
+            .ivs
+            .as_ref()
+            .map(|[hp, atk, def]| format!("HP {hp}\nATK {atk}\nDEF {def}"))
+            .unwrap_or_default()
+            .into(),
+        highlighted: card.matches(query),
+        has_parents: card.parents.is_some(),
+        parent1: parent(0),
+        parent2: parent(1),
+        owned: tool_pal_item(&card.name, card.owned.as_ref()),
     }
 }
 

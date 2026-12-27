@@ -1415,7 +1415,7 @@ fn wild_reverser(ctx: &Context<'_>, step: &Step, captures: i32) -> bool {
     (1.0 / f64::from(probability)).round_ties_even() > 1.0
 }
 
-fn gender_symbol(gender: Gender) -> String {
+pub(crate) fn gender_symbol(gender: Gender) -> String {
     match gender {
         Gender::Male => "♂".into(),
         Gender::Female => "♀".into(),
