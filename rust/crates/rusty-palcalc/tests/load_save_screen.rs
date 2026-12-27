@@ -3,7 +3,7 @@
 //! loading from the dropdown, Browse, and Load; the summary and the Pal list; searching;
 //! Game Settings; Detected Players, the Global Palbox line, and the missing-files note;
 //! settings written half a second after the last change; a save that won't
-//! load; Export Save CSV; the start-here checkbox; the Help menu's Debug Logging and Export
+//! load; Export Save CSV; Export Save; the start-here checkbox; the Help menu's Debug Logging and Export
 //! Crash Log; and the "Something went wrong" box.
 //!
 //! The words themselves are locked by palcalc-app's
@@ -79,6 +79,7 @@ fn options(data: &Path, detected: Vec<DetectedSave>, pick: Option<PathBuf>) -> O
         detect: Arc::new(move || detected.clone()),
         pick: Arc::new(move || pick.lock().unwrap().clone()),
         pick_csv: Arc::new(|| None),
+        pick_save_zip: Arc::new(|_| None),
         pick_crash_log: Arc::new(|| None),
         background: Background::Inline,
         save_delay: SAVE_DELAY,
@@ -114,6 +115,7 @@ fn load_save_tab() {
     settings_wait_for_the_delay(&s, &screen, &data);
     a_bad_save_and_browse(&s, &screen, &data);
     export_save_csv(&s, &screen, &data);
+    export_save(&s, &screen, &data);
     start_here_next_time(&s, &screen, &data);
     help_menu(&s, &screen, &data);
     something_went_wrong(&s, &screen, &data);
@@ -386,6 +388,53 @@ fn export_save_csv(s: &Setup, screen: &Screen, data: &Path) {
     app.load_path(&s.good[0]);
     assert_eq!(ls.get_export_note(), "");
     assert!(!ls.get_export_failed());
+    app.flush();
+}
+
+fn export_save(s: &Setup, screen: &Screen, data: &Path) {
+    let _ = std::fs::remove_dir_all(data);
+    let out = s.root.join("export-save");
+    let _ = std::fs::remove_dir_all(&out);
+    std::fs::create_dir_all(&out).unwrap();
+    let picked: Arc<Mutex<Option<PathBuf>>> = Arc::new(Mutex::new(None));
+    let suggested = Arc::new(Mutex::new(String::new()));
+    let (pick, name) = (Arc::clone(&picked), Arc::clone(&suggested));
+    let app = App::new(Options {
+        pick_save_zip: Arc::new(move |n| {
+            n.clone_into(&mut name.lock().unwrap());
+            pick.lock().unwrap().clone()
+        }),
+        ..options(data, Vec::new(), None)
+    })
+    .unwrap();
+    app.ui.show().unwrap();
+    screen.advance(100);
+    let ls = app.ui.global::<LoadSave>();
+    ls.invoke_export_save();
+    assert_eq!(*suggested.lock().unwrap(), "", "no save, no dialog");
+    app.load_path(&s.good[0]);
+
+    // Cancelling the dialog does nothing, and the button works again.
+    ls.invoke_export_save();
+    assert!(suggested.lock().unwrap().ends_with(".zip"));
+    assert_eq!(ls.get_export_note(), "");
+    assert!(!ls.get_exporting());
+
+    // A name without an extension gets ".zip".
+    *picked.lock().unwrap() = Some(out.join("Save"));
+    ls.invoke_export_save();
+    let file = out.join("Save.zip");
+    assert!(file.is_file());
+    assert!(!ls.get_export_failed(), "{}", ls.get_export_note());
+    assert_eq!(
+        ls.get_export_note(),
+        format!("Save exported to {}.", file.display())
+    );
+
+    *picked.lock().unwrap() = Some(out.join("missing").join("Save.zip"));
+    ls.invoke_export_save();
+    assert!(ls.get_export_note().starts_with("Couldn't write "));
+    assert!(ls.get_export_failed() && !ls.get_exporting());
     app.flush();
 }
 

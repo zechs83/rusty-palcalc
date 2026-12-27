@@ -5,7 +5,7 @@
 // globals the stepped tabs use.
 import { Button, LineEdit, ListView, ScrollView, ProgressIndicator, Palette } from "std-widgets.slint";
 import { Theme, MutedText, InvalidText, Card, ErrorBox, NoticeBox, GlowBorder, ColorButton, ExpanderHeader, Check, RankIcon, SpecialPassiveBackground } from "widgets.slint";
-import { LoadSave, GameSettingsForm, ExportCsvButton, ExportCsvNote } from "load_save.slint";
+import { LoadSave, GameSettingsForm, ExportSaveButton, ExportCsvButton, ExportNote } from "load_save.slint";
 import { Filters, SourcePalsPanel, PalChecklist } from "filters.slint";
 import { Target, TargetEditorForm } from "target.slint";
 import { Solve, SolveHelp } from "solve.slint";
@@ -677,11 +677,13 @@ export component DashboardPage inherits Rectangle {
                     overflow: elide;
                     accessible-label: "Loaded save";
                 }
-                HorizontalLayout {
-                    alignment: start;
+                // (side by side they're wider than this pane)
+                VerticalLayout {
+                    spacing: 6px;
+                    ExportSaveButton { }
                     ExportCsvButton { }
                 }
-                if LoadSave.export-note != "": ExportCsvNote { }
+                if LoadSave.export-note != "": ExportNote { }
                 if LoadSave.missing-files != "": InvalidText {
                     text: "Some player files are missing, so their Dimensional Pal Storage can't be read. See the Load save tab.";
                     wrap: word-wrap;

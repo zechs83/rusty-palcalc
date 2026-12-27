@@ -20,6 +20,7 @@ fn open(data: &Path, pick: PathBuf) -> App {
         detect: Arc::new(Vec::new),
         pick: Arc::new(move || Some(pick.clone())),
         pick_csv: Arc::new(|| None),
+        pick_save_zip: Arc::new(|_| None),
         pick_crash_log: Arc::new(|| None),
         background: Background::Inline,
         save_delay: SAVE_DELAY,

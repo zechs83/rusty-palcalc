@@ -61,6 +61,7 @@ use palcalc_app::remembered::{
     is_blank, same_path,
 };
 use palcalc_app::results::{self, ResultRow, format_results_header};
+use palcalc_app::save_export;
 use palcalc_app::saved_paths::{self, OLDER_SAVE_NOTE, PathsFile, SavedPaths};
 use palcalc_app::saves::{
     DetectedSave, GAME_PASS_WORLD_SELECTED, SEVERAL_GAME_PASS_WORLDS, find_saves,
@@ -116,6 +117,8 @@ pub const SAVE_DELAY: Duration = Duration::from_millis(500);
 pub type Detect = Arc<dyn Fn() -> Vec<DetectedSave> + Send + Sync>;
 /// Opens a file dialog; `None` when nothing was picked.
 pub type Pick = Arc<dyn Fn() -> Option<PathBuf> + Send + Sync>;
+/// The same, for a file to write; given the name to suggest.
+pub type PickNamed = Arc<dyn Fn(&str) -> Option<PathBuf> + Send + Sync>;
 
 /// How slow work (reading a save, finding saves, the file dialog) runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -137,6 +140,8 @@ pub struct Options {
     pub pick: Pick,
     /// Asks where to write Export Save CSV's file.
     pub pick_csv: Pick,
+    /// Asks where to write Export Save's ZIP.
+    pub pick_save_zip: PickNamed,
     /// Asks where to write Export Crash Log's ZIP.
     pub pick_crash_log: Pick,
     pub background: Background,
@@ -168,6 +173,13 @@ impl Options {
                     .add_filter("CSV", &["csv"])
                     .save_file()
             }),
+            pick_save_zip: Arc::new(|name| {
+                rfd::FileDialog::new()
+                    .set_title("Export Save")
+                    .set_file_name(name)
+                    .add_filter("ZIP", &["zip"])
+                    .save_file()
+            }),
             pick_crash_log: Arc::new(|| {
                 rfd::FileDialog::new()
                     .set_title("Export Crash Log")
@@ -197,9 +209,12 @@ struct State {
     loading: bool,
     error: String,
     world: Option<Rc<LoadedWorld>>,
-    /// What the last Export Save CSV did, and whether it failed. Cleared by the next load.
+    /// What the last Export Save or Export Save CSV did, and whether it failed. Cleared by
+    /// the next load.
     export_note: String,
     export_failed: bool,
+    /// Export Save is running; one at a time.
+    save_exporting: bool,
     summary: Summary,
     /// The cleaned-up path the shown save was read from.
     loaded_path: String,
@@ -464,6 +479,7 @@ impl App {
                 world: None,
                 export_note: String::new(),
                 export_failed: false,
+                save_exporting: false,
                 summary: Summary::default(),
                 loaded_path: String::new(),
                 rows: Vec::new(),
@@ -680,6 +696,7 @@ fn connect(ui: &MainWindow, inner: &Rc<Inner>) {
     on!(ls, on_browse, |me| me.browse());
     on!(ls, on_load, |me| me.start_load());
     on!(ls, on_export_csv, |me| me.export_csv());
+    on!(ls, on_export_save, |me| me.export_save());
     on!(ls, on_game_text_edited, |me, which, text| me
         .game_text_edited(which, &text));
     on!(ls, on_farms_toggled, |me, checked| me
@@ -1364,7 +1381,10 @@ impl Inner {
                     entries.len(),
                     out.display()
                 );
-                Some(crash_log::write_zip(&out, &entries).map(|()| out))
+                Some(
+                    crash_log::write_zip(&out, &entries, crash_log::Unreadable::LeaveOut)
+                        .map(|()| out),
+                )
             },
             |me, outcome| {
                 {
@@ -1380,6 +1400,55 @@ impl Inner {
                             log::warn!("Couldn't write the crash log: {e}");
                             s.crash_log_notice = format!("{} {e}", crash_log::FAILED);
                             s.crash_log_failed = true;
+                        }
+                    }
+                }
+                me.push();
+            },
+        );
+    }
+
+    /// Writes the loaded world's save files to a ZIP, on another thread.
+    fn export_save(self: &Rc<Self>) {
+        let folder = {
+            let mut s = self.state.borrow_mut();
+            let Some(world) = s.world.as_ref().filter(|_| !s.loading && !s.save_exporting) else {
+                return;
+            };
+            let folder = world.world_folder.clone();
+            s.save_exporting = true;
+            s.export_note.clear();
+            s.export_failed = false;
+            folder
+        };
+        self.push();
+        let pick = self.options.pick_save_zip.clone();
+        let exported = folder.clone();
+        self.spawn(
+            move || {
+                let name = save_export::default_file_name(&folder);
+                let mut path = catch_unwind(AssertUnwindSafe(|| pick(&name)))
+                    .ok()
+                    .flatten()?;
+                if path.extension().is_none() {
+                    path.set_extension("zip");
+                }
+                Some(match save_export::export(&folder, &path) {
+                    Ok(()) => Ok(save_export::done_note(&path)),
+                    Err(e) => Err(csv_export::failed_note(&path, &e)),
+                })
+            },
+            move |me, outcome| {
+                {
+                    let mut s = me.state.borrow_mut();
+                    s.save_exporting = false;
+                    // Another save may have been loaded meanwhile; the note says which file.
+                    match outcome {
+                        None => {}
+                        Some(Ok(note)) => (s.export_note, s.export_failed) = (note, false),
+                        Some(Err(note)) => {
+                            log::warn!("Export Save of {}: {note}", exported.display());
+                            (s.export_note, s.export_failed) = (note, true);
                         }
                     }
                 }
@@ -3332,6 +3401,7 @@ impl Inner {
         ls.set_modified_line(sm.modified_line.as_str().into());
         ls.set_can_filter(has_save && !s.loading);
         ls.set_can_export(has_save && !s.loading);
+        ls.set_exporting(s.save_exporting);
         ls.set_export_note(s.export_note.as_str().into());
         ls.set_export_failed(s.export_failed);
 

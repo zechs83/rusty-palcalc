@@ -29,7 +29,8 @@
 //!   Target Pals cards, their labels, Reset All Settings, and Start here next time;
 //! - the breeding tree ([`tree`], `tests/tree_parity.rs`): cards, connectors, and zoom;
 //! - the About overlay's credits and the license titles ([`about`]);
-//! - Export Save CSV ([`csv_export`], `tests/csv_export_parity.rs`);
+//! - Export Save CSV ([`csv_export`], `tests/csv_export_parity.rs`) and Export Save
+//!   ([`save_export`]);
 //! - the Tools menu's Find All Breedable ([`breedable_tool`]) and Combos By Child
 //!   ([`combos_tool`], `tests/combos_parity.rs`).
 
@@ -55,6 +56,7 @@ pub mod passive_types;
 pub mod path_text;
 pub mod remembered;
 pub mod results;
+pub mod save_export;
 pub mod saved_paths;
 pub mod saves;
 pub mod search;

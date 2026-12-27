@@ -55,7 +55,7 @@ Not everything in the original is here yet. PalCalc by Tyler Camp is still the s
 - **Portable:** everything it keeps stays in a `data` folder beside the program. Nothing is installed.
 - **Find All Breedable:** in the Tools menu, see every Pal you can breed from the ones you own and how many steps each takes.
 - **Combos By Child:** also in the Tools menu, pick a Pal to see every pair of parents that breeds it and which of them you own.
-- **Extras:** export a save's Pals to a spreadsheet (CSV), search passives by name or description, and export a crash log for bug reports.
+- **Extras:** export a save's Pals to a spreadsheet (CSV), export the save itself as a ZIP, search passives by name or description, and export a crash log for bug reports.
 
 ## Download
 
@@ -92,7 +92,7 @@ The program ends up at `rust/target/release/rusty-palcalc` (`rusty-palcalc.exe` 
 
 The tabs walk you through a search, one step at a time:
 
-1. **Load save:** pick a Steam save from the list, or browse to a `Level.sav` (for Xbox / Game Pass, the `containers.index` file in the `wgs` folder). Recent saves are remembered. Game Settings (breeding time, multiple breeding farms, and so on) are on this tab too. **Export Save CSV** writes every Pal in the save to a spreadsheet file.
+1. **Load save:** pick a Steam save from the list, or browse to a `Level.sav` (for Xbox / Game Pass, the `containers.index` file in the `wgs` folder). Recent saves are remembered. Game Settings (breeding time, multiple breeding farms, and so on) are on this tab too. **Export Save CSV** writes every Pal in the save to a spreadsheet file, and **Export Save** puts a copy of the save files in a ZIP.
 2. **Filters:** choose which guilds, players, and storage (party, Palbox, bases, Dimensional Pal Storage, Global Palbox) to take Pals from, and which wild and bred Pals the search may use.
 3. **Target:** pick the Pal you want, its gender, its required and optional passives, minimum IVs, and attack skills. Passive presets can be saved and reused.
 4. **Solve:** set the search limits (breeding steps, wild Pals, gold, surgery, gender reversers, Special Cakes) and run the search. The breeding steps show as text.
