@@ -94,8 +94,9 @@ fn csv_matches_the_original() {
             &Value::Array(coords.clone()),
             &format!("csv-{n}.json"),
         );
-        // The system's line ending, as the app and the original (Environment.NewLine) write.
-        let got = export(&world.contents, db, &Grids::default(), NEWLINE);
+        // A comma, as the C# side runs in en-US, and the system's line ending, as the app and
+        // the original (Environment.NewLine) write.
+        let got = export(&world.contents, db, &Grids::default(), ",", NEWLINE);
         let want_csv = want["csv"].as_str().unwrap();
         if got != want_csv {
             for (i, (g, w)) in got.lines().zip(want_csv.lines()).enumerate() {

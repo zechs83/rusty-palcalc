@@ -8,6 +8,11 @@ What changed in each version of Rusty PalCalc, newest first.
   Write it for players, not programmers.
 -->
 
+## Unreleased
+
+- **Export Save CSV** files open better in Excel. Names with non-English letters show properly, and on Windows the values are separated the way your region setting expects, so they land in their own columns in regions that use semicolons.
+- If the CSV file is still open in another program such as Excel, the message now says to close it and try again.
+
 ## 0.1.0-beta.5 - Dec 26, 2026
 
 - **Xbox / Game Pass saves can be opened (experimental).** On Windows, worlds from the Xbox app show up in the save list on their own. You can also browse to the `containers.index` file inside the `wgs` folder, including a copy of that folder on Linux. This was tested with saves from 2024 to January 2026, not with one from Palworld 1.0 or later, so please report any problems.
