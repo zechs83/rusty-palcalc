@@ -314,12 +314,12 @@ export component LoadSavePage inherits Rectangle {
                     font-weight: 600;
                 }
                 MutedText {
-                    text: "Pick a save from the list, or use Browse to choose its Level.sav file. The save is only read, never changed.";
+                    text: "Pick a save from the list, or use Browse to choose its Level.sav file (containers.index for Xbox / Game Pass). The save is only read, never changed.";
                 }
             }
 
-            // Recent saves and Steam saves found on this computer. Picking one, or picking
-            // Level.sav with Browse, loads it right away. The button says Reload once
+            // Recent saves, and Steam and Game Pass saves found on this computer. Picking one, or
+            // picking a file with Browse, loads it right away. The button says Reload once
             // that save is on screen.
             HorizontalLayout {
                 spacing: 8px;
@@ -330,7 +330,7 @@ export component LoadSavePage inherits Rectangle {
                     enabled: LoadSave.can-edit-path;
                     placeholder: "No saves found yet. Use Browse to pick Level.sav.";
                     chosen(index) => { LoadSave.choose(index); }
-                    Tooltip { text: @markdown("Recent saves and Steam saves found on this computer. Picking one loads it."); }
+                    Tooltip { text: @markdown("Recent saves, and Steam and Game Pass saves found on this computer. Picking one loads it."); }
                 }
                 VerticalLayout {
                     alignment: center;
@@ -339,7 +339,7 @@ export component LoadSavePage inherits Rectangle {
                         min-width: 96px;
                         enabled: LoadSave.can-browse;
                         clicked => { LoadSave.browse(); }
-                        Tooltip { text: @markdown("Choose the Level.sav file inside your Palworld save folder."); }
+                        Tooltip { text: @markdown("Choose the Level.sav file inside your Palworld save folder. For an Xbox / Game Pass save, choose the containers.index file inside the wgs folder."); }
                     }
                 }
                 VerticalLayout {

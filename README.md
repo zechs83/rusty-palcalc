@@ -28,8 +28,8 @@ Rusty PalCalc reads your Palworld save, finds the fastest ways to breed the Pal 
   <img src="docs/screenshot-dashboard.png" alt="The Breeding Dashboard: search options, the breeding tree for a Penking with Legend and Artisan, and the ranked results">
 </p>
 
-> [!WARNING]
-> **Xbox / Game Pass saves are not supported.** If you play on Xbox or Game Pass, use the original [tylercamp/palcalc](https://github.com/tylercamp/palcalc) on Windows.
+> [!NOTE]
+> **Xbox / Game Pass saves are experimental** and need version 0.1.0-beta.5 or later. If one doesn't open, use the original [tylercamp/palcalc](https://github.com/tylercamp/palcalc) on Windows, and please [tell us](https://github.com/zechs83/rusty-palcalc/issues).
 
 > [!NOTE]
 > This is a beta. Expect rough edges, and please [report problems](https://github.com/zechs83/rusty-palcalc/issues).
@@ -46,7 +46,7 @@ Not everything in the original is here yet. PalCalc by Tyler Camp is still the s
 
 ## Features
 
-- **Finds your Steam saves** on its own, or opens any `Level.sav` you browse to.
+- **Finds your Steam saves** on its own (and Xbox / Game Pass saves on Windows), or opens any `Level.sav` you browse to.
 - **Breeds from what you own:** choose which guilds, players, and storage to use, and whether wild Pals, bred Pals, surgery, gender reversers, and Special Cakes are allowed.
 - **Targets passives, IVs, and attacks:** up to 4 required and 4 optional passives, minimum IVs, and attack skills, with ready-made passive presets.
 - **Ranks the plans** by time, with the steps, cakes, and gold each one costs.
@@ -90,7 +90,7 @@ The program ends up at `rust/target/release/rusty-palcalc` (`rusty-palcalc.exe` 
 
 The tabs walk you through a search, one step at a time:
 
-1. **Load save:** pick a Steam save from the list, or browse to a `Level.sav`. Recent saves are remembered. Game Settings (breeding time, multiple breeding farms, and so on) are on this tab too. **Export Save CSV** writes every Pal in the save to a spreadsheet file.
+1. **Load save:** pick a Steam save from the list, or browse to a `Level.sav` (for Xbox / Game Pass, the `containers.index` file in the `wgs` folder). Recent saves are remembered. Game Settings (breeding time, multiple breeding farms, and so on) are on this tab too. **Export Save CSV** writes every Pal in the save to a spreadsheet file.
 2. **Filters:** choose which guilds, players, and storage (party, Palbox, bases, Dimensional Pal Storage, Global Palbox) to take Pals from, and which wild and bred Pals the search may use.
 3. **Target:** pick the Pal you want, its gender, its required and optional passives, minimum IVs, and attack skills. Passive presets can be saved and reused.
 4. **Solve:** set the search limits (breeding steps, wild Pals, gold, surgery, gender reversers, Special Cakes) and run the search. The breeding steps show as text.
@@ -121,7 +121,7 @@ The **Target** tab starts empty every time. Each Target Pal card keeps its last 
 <summary><strong>How it differs from the original PalCalc</strong></summary>
 
 - **Runs on Linux and Windows.** The original runs on Windows only.
-- **Steam saves only.** No Xbox or Game Pass saves.
+- **Xbox / Game Pass saves are experimental.** Steam and server saves are the well-tested ones.
 - **Rewritten in Rust.** The save reader and the breeding search are new Rust code. Tests check them against the original C# engine, so for the same save and settings they should give the same best path. See [rust/README.md](rust/README.md#c-vs-rust-differences) for the small differences.
 - **Stepped tabs plus a dashboard.** The original has one main window. Here, the first four tabs guide a new user, and the Breeding Dashboard works like the original's all-in-one layout.
 - **English only, dark theme only.** The original's translations are credited in About, but this program isn't translated yet.

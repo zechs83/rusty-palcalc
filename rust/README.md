@@ -2,7 +2,7 @@
 
 Rusty PalCalc is a Rust rewrite of PalCalc. The original PalCalc is by Tyler Camp (MIT License). Game data still comes from upstream's `PalCalc.Model/db.json` and `breeding.json`, so Palworld updates can be synced from upstream and then checked against the C# engine.
 
-The program version is 0.1.0-beta.4. What it does for players is in the [main README](../README.md).
+The program version is 0.1.0-beta.5. What it does for players is in the [main README](../README.md).
 
 ## What's here
 
@@ -11,7 +11,7 @@ The program version is 0.1.0-beta.4. What it does for players is in the [main RE
 | `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` | The workspace: its members, locked crate versions, and the pinned Rust version. Everything builds into `target/`. |
 | `crates/palcalc-data/` | Game data read from `PalCalc.Model/db.json` and `breeding.json`. |
 | `crates/palcalc-ooz/` | Oodle Kraken and Mermaid decoder, translated from ooz. **GPL-3.0-or-later**. |
-| `crates/palcalc-save/` | Opens save files and unpacks the data. Xbox / Game Pass saves aren't supported. |
+| `crates/palcalc-save/` | Opens save files and unpacks the data. |
 | `crates/palcalc-gvas/` | Reads the GVAS data inside an unpacked save. |
 | `crates/palcalc-savegame/` | Turns save data into Pals, players, and worlds. |
 | `crates/palcalc-solver/` | The breeding solver. |
@@ -66,7 +66,7 @@ systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=2G env CARGO_BUILD_J
 systemd-run --user --scope -p MemoryMax=3G -p MemorySwapMax=0 cargo test --locked --workspace
 ```
 
-To compare real saves with the C# reader, point `PALCALC_TEST_SAVES` at a folder of them. Saves stay on your computer and are never committed.
+To compare real saves with the C# reader, point `PALCALC_TEST_SAVES` at a folder of them. Saves stay on your computer and are never committed. For Xbox / Game Pass, the C# classes only build on Windows, so `PALCALC_TEST_GAME_PASS` (a folder with copies of `wgs` folders in it) only checks that every world there loads: `cargo test -p palcalc-savegame --test game_pass`.
 
 ```fish
 PALCALC_TEST_SAVES=/path/to/saves cargo test --release -p palcalc-save -p palcalc-gvas -p palcalc-savegame -p palcalc-solver -p palcalc-app

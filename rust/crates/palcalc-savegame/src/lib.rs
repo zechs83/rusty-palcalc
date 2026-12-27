@@ -5,6 +5,7 @@
 //!
 //! - [`load_world`]: a whole world folder, as the app loads it (C# `StandardSaveGame` and
 //!   `LevelSaveFile.ReadCharacterData`): Pals, players, guilds, bases, and containers;
+//! - [`game_pass`]: finds the worlds in an Xbox / Game Pass save folder;
 //! - [`read_level_meta`]: `LevelMeta.sav`, the world's name and host;
 //! - [`read_player`]: one `Players/*.sav`, a player's ID and Pal containers;
 //! - [`read_storage_pals`]: `Players/*_dps.sav` (Dimensional Pal Storage) and
@@ -26,11 +27,14 @@ use palcalc_gvas::{Event, Guid, Handler};
 
 mod characters;
 mod collect;
+mod files;
+pub mod game_pass;
 mod level;
 mod value;
 mod world;
 
 pub use characters::RawCharacter;
+pub use files::{PlayerSave, WorldFiles};
 pub use level::{
     ContainerContents, ContainerSlot, GuildInstance, MapObject, RawBase, RawWorld,
     VIEWING_CAGE_OBJECT_ID,
@@ -38,7 +42,7 @@ pub use level::{
 pub use world::{
     BaseInstance, ContainerKind, DEFAULT_PARTY_SIZE, GPS_CONTAINER_ID, LoadedWorld, PalContainer,
     PlayerData, PlayerFileStatus, PlayerInstance, WorldContents, assemble, dps_container_id,
-    level_is_valid, load_world, parts as save_file_parts, read_level_meta_alone,
+    level_is_valid, load_world, read_level_meta_alone,
 };
 
 use characters::{CharacterReader, Source};

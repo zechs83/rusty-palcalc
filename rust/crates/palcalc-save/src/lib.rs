@@ -7,7 +7,7 @@
 //! - `PlM1`: Oodle (Steam saves since 2025), unpacked by [`palcalc_ooz`].
 //! - `PlZ2`: zlib twice; `PlZ1` and any other `PlZ`/`PlM` marker: zlib once (as the C# code
 //!   does).
-//! - `CNK`: an Xbox / Game Pass save. These aren't supported.
+//! - `CNK`: an Xbox / Game Pass save: these 12 bytes, then the usual header.
 //!
 //! Unlike the C# code, a save that doesn't unpack cleanly is an error here instead of
 //! being read as it is.
@@ -30,9 +30,11 @@ pub struct Header {
     pub uncompressed_len: i32,
     pub compressed_len: i32,
     pub compression: Compression,
+    /// Where the save data starts, after the header.
+    pub data_start: usize,
 }
 
-/// Where the save data starts, after the header.
+/// The header's length (an Xbox / Game Pass save has two).
 const HEADER_LEN: usize = 12;
 
 /// Why a save couldn't be opened.
@@ -42,8 +44,6 @@ pub enum Error {
     Io(std::io::Error),
     /// The file doesn't start like a Palworld save.
     NotASave,
-    /// An Xbox / Game Pass save.
-    GamePass,
     /// The header gives a length that can't be right.
     BadHeader,
     /// The Oodle data is damaged or uses an unsupported method.
@@ -57,7 +57,6 @@ impl fmt::Display for Error {
         match self {
             Error::Io(e) => write!(f, "the save couldn't be read: {e}"),
             Error::NotASave => f.write_str("this isn't a Palworld save file"),
-            Error::GamePass => f.write_str("Xbox and Game Pass saves aren't supported"),
             Error::BadHeader => f.write_str("the save file's header is damaged"),
             Error::Oodle(e) => write!(f, "the save couldn't be unpacked: {e}"),
             Error::Zlib(e) => write!(f, "the save couldn't be unpacked: {e}"),
@@ -98,36 +97,48 @@ fn marker(bytes: &[u8]) -> Option<Marker> {
     }
 }
 
-/// Reads the header (C# `CompressedSAVHeader.Read`).
-pub fn read_header(save: &[u8]) -> Result<Header, Error> {
-    if save.len() < HEADER_LEN {
-        return Err(Error::NotASave);
+/// The marker that says how the save is packed, and where its header starts: after the
+/// `CNK` one, if there is one.
+fn packed_marker(save: &[u8]) -> Option<(Marker, usize)> {
+    let at = |start: usize| marker(save.get(start + 8..start + HEADER_LEN)?);
+    match at(0)? {
+        Marker::Cnk => Some((at(HEADER_LEN)?, HEADER_LEN)),
+        m => Some((m, 0)),
     }
-    let int = |at: usize| i32::from_le_bytes(save[at..at + 4].try_into().expect("4 bytes"));
-    let compression = match marker(&save[8..12]) {
-        None => return Err(Error::NotASave),
-        Some(Marker::Cnk) => return Err(Error::GamePass),
-        Some(Marker::PlZ2) => Compression::DoubleZlib,
-        Some(Marker::PlM1) => Compression::Oodle,
-        Some(Marker::PlZ1 | Marker::PlZOther | Marker::PlMOther) => Compression::SingleZlib,
+}
+
+/// Reads the header (C# `CompressedSAVHeader.Read`). For an Xbox / Game Pass save, the
+/// lengths come from its second header; C# keeps the first one's, which aren't lengths.
+pub fn read_header(save: &[u8]) -> Result<Header, Error> {
+    let (marker, start) = packed_marker(save).ok_or(Error::NotASave)?;
+    let int = |at: usize| {
+        let at = start + at;
+        i32::from_le_bytes(save[at..at + 4].try_into().expect("4 bytes"))
+    };
+    let compression = match marker {
+        Marker::PlZ2 => Compression::DoubleZlib,
+        Marker::PlM1 => Compression::Oodle,
+        // (a second `CNK` counts as zlib in C#, and then doesn't unpack)
+        Marker::PlZ1 | Marker::PlZOther | Marker::PlMOther | Marker::Cnk => Compression::SingleZlib,
     };
     Ok(Header {
         uncompressed_len: int(0),
         compressed_len: int(4),
         compression,
+        data_start: start + HEADER_LEN,
     })
 }
 
 /// Whether the bytes start like a packed save (C# `HasSaveCompression`). Saves without
 /// this header are plain save data.
 pub fn has_save_compression(save: &[u8]) -> bool {
-    save.len() >= HEADER_LEN && marker(&save[8..12]).is_some()
+    packed_marker(save).is_some()
 }
 
 /// Unpacks a save file's bytes (C# `CompressedSAV.WithDecompressedSave`).
 pub fn decompress(save: &[u8]) -> Result<Vec<u8>, Error> {
     let header = read_header(save)?;
-    let data = &save[HEADER_LEN..];
+    let data = &save[header.data_start..];
     match header.compression {
         Compression::Oodle => {
             let packed = usize::try_from(header.compressed_len).map_err(|_| Error::BadHeader)?;
@@ -148,7 +159,7 @@ pub fn decompress(save: &[u8]) -> Result<Vec<u8>, Error> {
 /// unpacked whole, as in C#.
 pub fn decompress_start(save: &[u8], max: usize) -> Result<Vec<u8>, Error> {
     let header = read_header(save)?;
-    let data = &save[HEADER_LEN..];
+    let data = &save[header.data_start..];
     let start = |reader: &mut dyn Read| {
         let mut out = Vec::new();
         let mut chunk = [0; 256];
@@ -323,16 +334,29 @@ mod tests {
     }
 
     #[test]
-    fn not_a_save_and_game_pass() {
+    fn not_a_save() {
         assert!(matches!(
             decompress(b"GVAS\0\0\0\0\0\0\0\0"),
             Err(Error::NotASave)
         ));
         assert!(matches!(decompress(b"PlZ1"), Err(Error::NotASave)));
         assert!(!has_save_compression(b"GVAS\0\0\0\0\0\0\0\0"));
+        // An Xbox marker with nothing usable after it.
         let save = container(DATA.len(), &zlib(DATA), b"CNK0");
-        assert!(has_save_compression(&save));
-        assert!(matches!(decompress(&save), Err(Error::GamePass)));
+        assert!(!has_save_compression(&save));
+        assert!(matches!(decompress(&save), Err(Error::NotASave)));
+        assert!(matches!(decompress(&save[..15]), Err(Error::NotASave)));
+    }
+
+    #[test]
+    fn game_pass_saves_have_a_header_in_front() {
+        for (packed, marker) in [(zlib(DATA), b"PlZ1"), (zlib(&zlib(DATA)), b"PlZ2")] {
+            let mut save = b"\x12\x34\0\0\x01\0\0\0CNK0".to_vec();
+            save.extend(container(DATA.len(), &packed, marker));
+            assert!(has_save_compression(&save));
+            assert_eq!(decompress(&save).expect("unpacks"), DATA);
+            assert_eq!(decompress_start(&save, 4).expect("start"), &DATA[..4]);
+        }
     }
 
     #[test]

@@ -147,6 +147,13 @@ fn made_up_saves_match_csharp() {
             let data = palcalc_ooz::decompress(&file[8..], size).expect("sample decodes");
             let one = container(size, &zlib(&data), b"PlZ1");
             let two = container(size, &zlib(&zlib(&data)), b"PlZ2");
+            // And as Xbox / Game Pass saves: a `CNK` marker, then the usual header. (Not
+            // with Oodle, where C# takes the wrong length from in front of the marker.)
+            for (name, save) in [("cnk1", &one), ("cnk2", &two), ("cnk-bad", &data)] {
+                let mut wrapped = b"\x34\x12\0\0\x01\0\0\0CNK0".to_vec();
+                wrapped.extend_from_slice(save);
+                std::fs::write(folder.join(format!("{stem}.{name}.sav")), wrapped).expect("write");
+            }
             std::fs::write(folder.join(format!("{stem}.plz1.sav")), one).expect("write");
             std::fs::write(folder.join(format!("{stem}.plz2.sav")), two).expect("write");
         }

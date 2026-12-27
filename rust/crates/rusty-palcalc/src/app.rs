@@ -60,7 +60,10 @@ use palcalc_app::remembered::{
 };
 use palcalc_app::results::{self, ResultRow, format_results_header};
 use palcalc_app::saved_paths::{self, OLDER_SAVE_NOTE, PathsFile, SavedPaths};
-use palcalc_app::saves::{DetectedSave, find_saves, home_folder, load_save, normalize_save_path};
+use palcalc_app::saves::{
+    DetectedSave, GAME_PASS_WORLD_SELECTED, SEVERAL_GAME_PASS_WORLDS, find_saves,
+    game_pass_worlds_in, home_folder, load_save, normalize_save_path,
+};
 use palcalc_app::search::{
     check_settings, game_settings_message, grids, processor_count, read_limits, search_settings,
 };
@@ -139,7 +142,8 @@ pub struct Options {
 }
 
 impl Options {
-    /// The real computer: `data/` beside the program, Steam saves, the system's file dialog.
+    /// The real computer: `data/` beside the program, Steam and Game Pass saves, the
+    /// system's file dialog.
     pub fn for_this_computer() -> Options {
         Options {
             data_folder: Store::default_data_folder(),
@@ -147,8 +151,10 @@ impl Options {
             detect: Arc::new(find_saves),
             pick: Arc::new(|| {
                 rfd::FileDialog::new()
-                    .set_title("Select Palworld save (Level.sav)")
-                    .add_filter("Palworld save", &["sav"])
+                    .set_title(
+                        "Select Palworld save (Level.sav, or containers.index for Game Pass)",
+                    )
+                    .add_filter("Palworld save", &["sav", "index"])
                     .add_filter("All files", &["*"])
                     .pick_file()
             }),
@@ -1046,7 +1052,7 @@ impl Inner {
         }
     }
 
-    /// Looks for Steam saves; an empty save box gets the newest.
+    /// Looks for Steam and Game Pass saves; an empty save box gets the newest.
     fn detect(self: &Rc<Self>) {
         let detect = self.options.detect.clone();
         self.spawn(
@@ -1104,8 +1110,39 @@ impl Inner {
                     ))
                 })
             },
-            move |me, result| me.finish_load(path, result),
+            move |me, mut result| {
+                if result
+                    .as_ref()
+                    .is_err_and(|e| e == SEVERAL_GAME_PASS_WORLDS)
+                    && me.select_game_pass_world(&path)
+                {
+                    result = Err(GAME_PASS_WORLD_SELECTED.into());
+                }
+                me.finish_load(path, result);
+            },
         );
+    }
+
+    /// A picked Game Pass folder with several worlds: adds them to the dropdown, since they
+    /// don't have folders of their own to browse to, and puts the newest in the box, so
+    /// Load opens it. `false` if they're gone by now.
+    fn select_game_pass_world(self: &Rc<Self>, path: &str) -> bool {
+        let worlds = game_pass_worlds_in(path).unwrap_or_default();
+        let Some(newest) = worlds.first() else {
+            return false;
+        };
+        let mut s = self.state.borrow_mut();
+        newest.world_folder.clone_into(&mut s.remembered.save_path);
+        for world in worlds {
+            if !s
+                .detected
+                .iter()
+                .any(|d| same_path(&d.world_folder, &world.world_folder))
+            {
+                s.detected.push(world);
+            }
+        }
+        true
     }
 
     fn finish_load(self: &Rc<Self>, path: String, result: Result<LoadedWorld, String>) {

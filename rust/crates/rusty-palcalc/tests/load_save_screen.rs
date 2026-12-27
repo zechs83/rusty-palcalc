@@ -88,6 +88,7 @@ fn options(data: &Path, detected: Vec<DetectedSave>, pick: Option<PathBuf>) -> O
 fn detected(folder: &str, label: &str) -> DetectedSave {
     DetectedSave {
         world_folder: folder.to_owned(),
+        game_pass: false,
         label: label.to_owned(),
         last_modified: None,
     }

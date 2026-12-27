@@ -15,6 +15,7 @@ use std::time::SystemTime;
 use palcalc_data::GameData;
 use palcalc_gvas::{Guid, Vector};
 
+use crate::files::WorldFiles;
 use crate::level::{GuildInstance, RawBase, RawWorld, VIEWING_CAGE_OBJECT_ID};
 use crate::{Error, LocationType, PalInstance, PlayerFile, WorldMeta};
 
@@ -511,44 +512,6 @@ pub fn assemble(
 
 // --- The world folder ---
 
-/// Whether `name` is one of the files making up `base` (`Level.sav`): the same name, or the
-/// name followed by `-`, `_`, or a digit, with the same extension (C# `MatchesPath`).
-fn is_part_of(name: &str, base: &str) -> bool {
-    let (base_name, base_ext) = base.rsplit_once('.').expect("an extension");
-    let Some((file_name, ext)) = name.rsplit_once('.') else {
-        return false;
-    };
-    name.starts_with(base_name)
-        && ext == base_ext
-        && (file_name == base_name
-            || file_name[base_name.len()..]
-                .starts_with(|c: char| c == '-' || c == '_' || c.is_ascii_digit()))
-}
-
-/// The files in `folder` making up `base`, in order of their names (by character code; C#
-/// sorts by the language's rules, which can order `-` and `_` the other way). Empty if the
-/// folder can't be read. Also used for Export Crash Log, to copy the same files.
-pub fn parts(folder: &Path, base: &str) -> Vec<PathBuf> {
-    let mut found: Vec<(String, PathBuf)> = std::fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
-        .filter_map(|e| {
-            let name = e.file_name().into_string().ok()?;
-            is_part_of(&name, base).then(|| {
-                let stem = name
-                    .rsplit_once('.')
-                    .map_or(name.as_str(), |(s, _)| s)
-                    .to_owned();
-                (stem, e.path())
-            })
-        })
-        .collect();
-    found.sort();
-    found.into_iter().map(|(_, p)| p).collect()
-}
-
 /// Whether a save file starts like save data (C# `ISaveFile.IsValid`): its first part is a
 /// packed save whose unpacked data starts with a GVAS header, or plain GVAS data. Like C#,
 /// only the start is unpacked, so damage further in (or in later parts) isn't seen here.
@@ -570,19 +533,23 @@ fn is_valid_save(files: &[PathBuf]) -> bool {
 /// Whether the world's `Level.sav` starts like a save (C# `StandardSaveGame.IsValid`);
 /// [`load_world`] refuses the world otherwise.
 pub fn level_is_valid(world_folder: &Path) -> bool {
-    is_valid_save(&parts(world_folder, "Level.sav"))
+    is_valid_save(&WorldFiles::find(world_folder).level)
 }
 
 /// `LevelMeta.sav` alone, as the save finder reads it for a world's label
-/// (only a file with exactly that name): `None` when there isn't one or it doesn't start
+/// (in a world folder, only a file with exactly that name): `None` when there isn't one or it doesn't start
 /// like a save.
 pub fn read_level_meta_alone(world_folder: &Path) -> Option<Result<WorldMeta, Error>> {
-    let path = std::fs::read_dir(world_folder)
-        .ok()?
-        .flatten()
-        .find(|e| e.file_name() == "LevelMeta.sav" && e.path().is_file())?
-        .path();
-    let files = [path];
+    let files = if world_folder.is_dir() {
+        std::fs::read_dir(world_folder)
+            .ok()?
+            .flatten()
+            .filter(|e| e.file_name() == "LevelMeta.sav" && e.path().is_file())
+            .map(|e| e.path())
+            .collect()
+    } else {
+        WorldFiles::find(world_folder).level_meta
+    };
     if !is_valid_save(&files) {
         return None;
     }
@@ -636,17 +603,39 @@ pub const DEFAULT_PARTY_SIZE: i32 = 5;
 /// Loads the world in `world_folder` (the folder with `Level.sav`):
 /// `Level.sav` must be valid; `LevelMeta.sav` is read if there (a broken one is only a
 /// warning); each valid `Players/*.sav` with its `_dps.sav`; `GlobalPalStorage.sav` from the
-/// folder above.
+/// folder above. Or an Xbox / Game Pass world, by its path ([`crate::game_pass`]).
+///
+/// Palworld gives a Game Pass save's files new names every time it saves, so when one is
+/// gone by the time it's read, the world is looked up and read again, up to 3 times in all.
 pub fn load_world(world_folder: &Path, db: &GameData) -> Result<LoadedWorld, Error> {
+    let mut attempt = 1;
+    loop {
+        match load_files(world_folder, WorldFiles::find(world_folder), db) {
+            Err(Error::Save(palcalc_save::Error::Io(e)))
+                if e.kind() == std::io::ErrorKind::NotFound && attempt < LOAD_ATTEMPTS =>
+            {
+                attempt += 1;
+            }
+            result => return result,
+        }
+    }
+}
+
+const LOAD_ATTEMPTS: usize = 3;
+
+fn load_files(world_folder: &Path, files: WorldFiles, db: &GameData) -> Result<LoadedWorld, Error> {
     let mut warnings = Vec::new();
-    let level = parts(world_folder, "Level.sav");
+    let WorldFiles {
+        level,
+        level_meta: meta_files,
+        ..
+    } = files;
     if !is_valid_save(&level) {
         return Err(Error::Data(
             "Level.sav is missing, empty, damaged, or not a Palworld save".into(),
         ));
     }
 
-    let meta_files = parts(world_folder, "LevelMeta.sav");
     let meta = if meta_files.is_empty() {
         None
     } else {
@@ -662,75 +651,51 @@ pub fn load_world(world_folder: &Path, db: &GameData) -> Result<LoadedWorld, Err
         }
     };
 
-    // Player files (`*.sav` in `Players/`, by name), but `_dps.sav` files and invalid ones
-    // (some tools keep other files there), each with its `_dps.sav` if there is one. C#
-    // checks every file before reading any.
-    let players_folder = world_folder.join("Players");
-    let mut player_paths: Vec<PathBuf> = std::fs::read_dir(&players_folder)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
-        .filter(|e| e.file_name().to_str().is_some_and(|n| n.ends_with(".sav")))
-        .map(|e| e.path())
-        .collect();
-    player_paths.sort();
+    // Player files, but invalid ones (some tools keep other files there), each with its
+    // Dimensional Pal Storage if there is one. C# checks every file before reading any.
     let mut valid_players = Vec::new();
     let mut file_statuses = Vec::new();
-    for path in player_paths {
-        let name = path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or_default();
-        let stem = name.strip_suffix(".sav").unwrap_or(name).to_owned();
-        if stem.ends_with("_dps") {
-            continue;
-        }
-        let dps_path = players_folder.join(format!("{stem}_dps.sav"));
+    for player in files.players {
         file_statuses.push(PlayerFileStatus {
-            stem: stem.clone(),
+            stem: player.stem.clone(),
             player_id: None,
-            has_dps: dps_path.is_file(),
+            has_dps: !player.dps.is_empty(),
         });
-        if !is_valid_save(std::slice::from_ref(&path)) {
+        if !is_valid_save(&player.files) {
             warnings.push(format!(
                 "Player save file is invalid, skipping: {}",
-                path.display()
+                player.files[0].display()
             ));
             continue;
         }
-        valid_players.push((path, dps_path.is_file().then_some(dps_path)));
+        valid_players.push(player);
     }
     let player_times: Vec<SystemTime> = valid_players
         .iter()
-        .filter_map(|(p, _)| modified(p))
+        .flat_map(|p| &p.files)
+        .filter_map(|p| modified(p))
         .collect();
 
     let mut player_files = Vec::new();
-    for (path, dps_path) in &valid_players {
-        let data = palcalc_save::read_save_file(path)?;
+    for save in &valid_players {
+        let data = palcalc_save::read_save_parts(&save.files)?;
         let Some(player) = crate::read_player(&data, &mut warnings)? else {
             continue;
         };
-        let stem = path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or_default();
-        if let Some(status) = file_statuses.iter_mut().find(|f| f.stem == stem) {
+        if let Some(status) = file_statuses.iter_mut().find(|f| f.stem == save.stem) {
             status.player_id = Some(player.player_id.clone());
         }
-        let dps_pals = match dps_path {
-            Some(dps_path) => {
-                let data = palcalc_save::read_save_file(dps_path)?;
-                Some(crate::read_storage_pals(
-                    &data,
-                    db,
-                    LocationType::DimensionalPalStorage,
-                    &dps_container_id(&player.player_id),
-                    &mut warnings,
-                )?)
-            }
-            None => None,
+        let dps_pals = if save.dps.is_empty() {
+            None
+        } else {
+            let data = palcalc_save::read_save_parts(&save.dps)?;
+            Some(crate::read_storage_pals(
+                &data,
+                db,
+                LocationType::DimensionalPalStorage,
+                &dps_container_id(&player.player_id),
+                &mut warnings,
+            )?)
         };
         // (C# fails here when two player files are the same player's and both have storage)
         if dps_pals.is_some()
@@ -746,23 +711,18 @@ pub fn load_world(world_folder: &Path, db: &GameData) -> Result<LoadedWorld, Err
     let data = palcalc_save::read_save_parts(&level)?;
     let world = crate::read_world(&data, &mut warnings)?;
 
-    let gps_path = world_folder
-        .parent()
-        .map(|p| p.join("GlobalPalStorage.sav"));
-    let gps_path = gps_path.filter(|p| p.is_file());
-    let has_global_palbox = gps_path.is_some();
-    let gps_pals = match gps_path {
-        Some(path) => {
-            let data = palcalc_save::read_save_file(&path)?;
-            Some(crate::read_storage_pals(
-                &data,
-                db,
-                LocationType::GlobalPalStorage,
-                GPS_CONTAINER_ID,
-                &mut warnings,
-            )?)
-        }
-        None => None,
+    let has_global_palbox = !files.global_palbox.is_empty();
+    let gps_pals = if has_global_palbox {
+        let data = palcalc_save::read_save_parts(&files.global_palbox)?;
+        Some(crate::read_storage_pals(
+            &data,
+            db,
+            LocationType::GlobalPalStorage,
+            GPS_CONTAINER_ID,
+            &mut warnings,
+        )?)
+    } else {
+        None
     };
 
     let contents = assemble(
@@ -781,8 +741,8 @@ pub fn load_world(world_folder: &Path, db: &GameData) -> Result<LoadedWorld, Err
     let last_modified = std::iter::once(world_folder.to_path_buf())
         .chain(level)
         .chain(meta_files)
-        .chain(parts(world_folder, "LocalData.sav"))
-        .chain(parts(world_folder, "WorldOption.sav"))
+        .chain(files.local_data)
+        .chain(files.world_option)
         .filter_map(|p| modified(&p))
         .chain(player_times)
         .max()
@@ -804,22 +764,4 @@ pub fn load_world(world_folder: &Path, db: &GameData) -> Result<LoadedWorld, Err
         has_global_palbox,
         warnings,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn level_parts_by_name() {
-        assert!(is_part_of("Level.sav", "Level.sav"));
-        assert!(is_part_of("Level-1.sav", "Level.sav"));
-        assert!(is_part_of("Level_2.sav", "Level.sav"));
-        assert!(is_part_of("Level3.sav", "Level.sav"));
-        assert!(!is_part_of("LevelMeta.sav", "Level.sav"));
-        assert!(!is_part_of("level.sav", "Level.sav"));
-        assert!(!is_part_of("Level.sav.bak", "Level.sav"));
-        assert!(!is_part_of("Level.x.sav", "Level.sav"));
-        assert!(is_part_of("LevelMeta-1.sav", "LevelMeta.sav"));
-    }
 }

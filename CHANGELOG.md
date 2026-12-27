@@ -8,6 +8,11 @@ What changed in each version of Rusty PalCalc, newest first.
   Write it for players, not programmers.
 -->
 
+## 0.1.0-beta.5 - Dec 26, 2026
+
+- **Xbox / Game Pass saves can be opened (experimental).** On Windows, worlds from the Xbox app show up in the save list on their own. You can also browse to the `containers.index` file inside the `wgs` folder, including a copy of that folder on Linux. This was tested with saves from 2024 to January 2026, not with one from Palworld 1.0 or later, so please report any problems.
+- Fixed picking a save from the list on the Load save tab doing nothing.
+
 ## 0.1.0-beta.4 - Dec 26, 2026
 
 - The Load save tab now lists each player in the save under **Detected Players**, showing whether their player file and Dimensional Pal Storage file were found, plus whether the Global Palbox was found.
