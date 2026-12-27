@@ -7,7 +7,7 @@ import { LoadSave, LoadSavePage, Help } from "load_save.slint";
 import { Filters, FiltersPage } from "filters.slint";
 import { Target, TargetPage, Dialog } from "target.slint";
 import { Solve, SolvePage, SurgeryItem, PathItem } from "solve.slint";
-import { Dashboard, DashboardPage, TargetCardItem, ResultTableItem, TreeCardItem, TreePassiveItem } from "dashboard.slint";
+import { Dashboard, DashboardPage, QueueItem, TargetCardItem, ResultTableItem, TreeCardItem, TreePassiveItem } from "dashboard.slint";
 import { PassiveSearch, PassiveSearchOverlay, PassiveSearchRow } from "passive_search.slint";
 import { About, AboutOverlay, LicensesOverlay, AboutLineItem, AboutPartItem, AboutTranslationItem, LicenseItem } from "about.slint";
 import { HelpMenu, HelpButton, CrashLogNotice } from "help_menu.slint";
@@ -17,7 +17,7 @@ export { LoadSave, Help, Filters, Target, Dialog, Solve, Dashboard, About, Passi
 export { ToolPalItem, BreedableCardItem, ComboParentItem, ComboCardItem, ToolGroupItem }
 export { PassiveSearchRow }
 export { AboutLineItem, AboutPartItem, AboutTranslationItem, LicenseItem }
-export { SurgeryItem, PathItem, TargetCardItem, ResultTableItem, TreeCardItem, TreePassiveItem }
+export { SurgeryItem, PathItem, QueueItem, TargetCardItem, ResultTableItem, TreeCardItem, TreePassiveItem }
 export { SaveChoiceItem, DropItem } from "widgets.slint";
 export { PalRowItem } from "load_save.slint";
 export { TreeRowItem, ContainerItem, PalCheckItem } from "filters.slint";
@@ -31,7 +31,6 @@ export global Nav {
     in property <bool> next-ready;
     in property <string> next-label;
     in property <bool> show-reset;
-    in property <bool> reset-enabled: true;
     callback select-tab(index: int);
     callback next();
     callback reset();
@@ -138,7 +137,6 @@ export component MainWindow inherits Window {
                 alignment: center;
                 ColorButton {
                     text: "Reset All Settings to Default";
-                    enabled: Nav.reset-enabled;
                     fill: Theme.slate;
                     hover-color: Theme.slate-hover;
                     pressed-color: Theme.slate-pressed;

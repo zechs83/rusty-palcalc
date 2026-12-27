@@ -18,6 +18,17 @@ export struct TargetCardItem {
     portrait: image,
     has-portrait: bool,
     selected: bool,
+    // "Searching", "Waiting", or how the last search ended without paths. Often empty.
+    search: string,
+    no-path: bool,
+}
+
+// One search waiting in the queue.
+export struct QueueItem {
+    index: int,
+    species: string,
+    can-up: bool,
+    can-down: bool,
 }
 
 export struct ResultTableItem {
@@ -85,7 +96,6 @@ export global Dashboard {
     in property <string> save-label;
     in property <[TargetCardItem]> cards;
     in property <bool> start-here;
-    in property <bool> can-reset: true;
     in-out property <bool> source-open: false;
     // Which "Allowed …" list covers the tree: 0 none, 1 surgery passives, 2 bred Pals,
     // 3 wild Pals.
@@ -115,6 +125,15 @@ export global Dashboard {
     // there ticks the card instead of dragging the tree.
     in property <bool> tree-over-check;
 
+    // The Pal being searched for, or empty; then the searches after it.
+    in property <string> queue-running;
+    in property <[QueueItem]> queue;
+    in property <bool> can-queue-all;
+
+    callback queue-all();
+    callback queue-move(index: int, by: int);
+    callback queue-remove(index: int);
+    callback queue-clear();
     callback new-target();
     callback select-card(index: int);
     callback delete-card(index: int);
@@ -139,6 +158,70 @@ component Pane inherits Rectangle {
     border-color: Theme.card-border;
 }
 
+// The running search, then the ones after it, under the Target Pals.
+component QueueList inherits VerticalLayout {
+    vertical-stretch: 0;
+    spacing: 6px;
+    HorizontalLayout {
+        Text {
+            text: "Queue";
+            font-size: 15px;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        Button {
+            text: "Clear Queue";
+            enabled: Dashboard.queue.length > 0;
+            clicked => { Dashboard.queue-clear(); }
+            Tooltip { text: @markdown("Remove the waiting searches. The one running goes on."); }
+        }
+    }
+    Text {
+        text: Dashboard.queue-running;
+        font-weight: 600;
+        overflow: elide;
+    }
+    ProgressIndicator { progress: Solve.overall / 100; }
+    // Five rows, then it scrolls, so the Target Pals keep most of the pane.
+    if Dashboard.queue.length > 0: ListView {
+        height: min(Dashboard.queue.length, 5) * 34px;
+        for item in Dashboard.queue: HorizontalLayout {
+            height: 34px;
+            padding-right: 10px; // (the scroll bar)
+            padding-top: 2px;
+            padding-bottom: 2px;
+            spacing: 4px;
+            Text {
+                text: item.species;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            Button {
+                text: "↑";
+                min-width: 28px;
+                enabled: item.can-up;
+                accessible-label: "Search " + item.species + " sooner";
+                clicked => { Dashboard.queue-move(item.index, -1); }
+            }
+            Button {
+                text: "↓";
+                min-width: 28px;
+                enabled: item.can-down;
+                accessible-label: "Search " + item.species + " later";
+                clicked => { Dashboard.queue-move(item.index, 1); }
+            }
+            Button {
+                text: "×";
+                min-width: 28px;
+                accessible-label: "Remove " + item.species + " from the queue";
+                clicked => { Dashboard.queue-remove(item.index); }
+            }
+        }
+    }
+}
+
 component CompactBox inherits HorizontalLayout {
     in property <string> label;
     in property <string> help;
@@ -158,7 +241,6 @@ component CompactBox inherits HorizontalLayout {
         // Cards in the solver row share the tallest card's height. A fixed box
         // height keeps Max Breeding Steps and Max Wild Pals from stretching.
         height: 28px;
-        enabled: Solve.can-edit;
         text <=> root.value;
         accessible-label: root.label;
         edited(text) => { Solve.box-edited(root.which, text); }
@@ -185,7 +267,6 @@ component CompactCheck inherits HorizontalLayout {
     VerticalLayout {
         alignment: center;
         Check {
-            enabled: Solve.can-edit;
             text: "";
             help: root.help;
             state: root.on ? 1 : 0;
@@ -703,7 +784,6 @@ export component DashboardPage inherits Rectangle {
                     }
                     ColorButton {
                         text: "New";
-                        enabled: Solve.can-edit;
                         fill: Theme.ready;
                         hover-color: Theme.ready-hover;
                         pressed-color: Theme.ready-pressed;
@@ -756,10 +836,16 @@ export component DashboardPage inherits Rectangle {
                                     text: card.passives;
                                     font-size: 11px;
                                 }
+                                if card.search != "": Text {
+                                    text: card.search;
+                                    color: card.no-path ? Theme.notice-text : Palette.foreground;
+                                    font-size: 11px;
+                                    font-weight: 600;
+                                    overflow: elide;
+                                }
                             }
                             Button {
                                 text: "×";
-                                enabled: Solve.can-edit;
                                 min-width: 28px;
                                 accessible-label: "Delete Target Pal";
                                 clicked => { Dashboard.delete-card(card.index); }
@@ -768,6 +854,13 @@ export component DashboardPage inherits Rectangle {
                         }
                     }
                 }
+                Button {
+                    text: "Queue All";
+                    enabled: Dashboard.can-queue-all;
+                    clicked => { Dashboard.queue-all(); }
+                    Tooltip { text: @markdown("Search for every Target Pal, one after another, with the settings as they are now."); }
+                }
+                if Dashboard.queue-running != "": QueueList { }
             }
         }
 
@@ -789,7 +882,6 @@ export component DashboardPage inherits Rectangle {
                             Button {
                                 text: "Allowed Surgery Passives";
                                 height: 28px;
-                                enabled: Solve.can-edit;
                                 clicked => {
                                     Dashboard.open-list = Dashboard.open-list == 1 ? 0 : 1;
                                 }
@@ -800,7 +892,6 @@ export component DashboardPage inherits Rectangle {
                                 LineEdit {
                                     width: 64px;
                                     height: 28px;
-                                    enabled: Solve.can-edit;
                                     text <=> Solve.gold;
                                     accessible-label: "Max Gold Cost";
                                     edited(text) => { Solve.gold-edited(text); }
@@ -822,7 +913,6 @@ export component DashboardPage inherits Rectangle {
                             Button {
                                 text: "Allowed Bred Pals";
                                 height: 28px;
-                                enabled: Filters.can-edit;
                                 clicked => {
                                     Dashboard.open-list = Dashboard.open-list == 2 ? 0 : 2;
                                 }
@@ -843,7 +933,6 @@ export component DashboardPage inherits Rectangle {
                             Button {
                                 text: "Allowed Wild Pals";
                                 height: 28px;
-                                enabled: Filters.can-edit;
                                 clicked => {
                                     Dashboard.open-list = Dashboard.open-list == 3 ? 0 : 3;
                                 }
@@ -881,19 +970,19 @@ export component DashboardPage inherits Rectangle {
                         }
                     }
                     Card {
-                        width: 108px;
+                        width: 132px;
                         VerticalLayout {
                             padding: 6px;
                             spacing: 4px;
                             alignment: start;
-                            if Solve.show-run: ColorButton {
-                                text: "Run";
+                            ColorButton {
+                                text: Solve.show-run ? "Run" : Solve.queue-label;
                                 enabled: Solve.can-run;
                                 fill: Solve.can-run ? Theme.ready : Theme.slate;
                                 hover-color: Solve.can-run ? Theme.ready-hover : Theme.slate-hover;
                                 pressed-color: Solve.can-run ? Theme.ready-pressed : Theme.slate-pressed;
                                 clicked => { Solve.run(); }
-                                Tooltip { text: @markdown("Search for breeding paths using the loaded save and the current target."); }
+                                Tooltip { text: Solve.show-run ? @markdown("Search for breeding paths using the loaded save and the current target.") : @markdown("Search for this target after the ones already waiting, with the settings as they are now."); }
                             }
                             if Solve.show-pause: Button { text: "Pause"; clicked => { Solve.pause(); } }
                             if Solve.show-resume: Button { text: "Resume"; clicked => { Solve.resume(); } }
@@ -916,15 +1005,17 @@ export component DashboardPage inherits Rectangle {
                         wrap: word-wrap;
                         // Small, so the line rarely wraps and moves the tree during a search.
                         font-size: 11px;
+                        color: Solve.no-path && !Solve.show-cancel ? Theme.notice-text : Palette.foreground;
                         text: !Solve.show-progress ? Solve.readiness
-                            : Solve.status + "  Elapsed " + Solve.elapsed
+                            : Solve.status + (Solve.elapsed != "" ? "  Elapsed " + Solve.elapsed : "")
+                                // The open card's own outcome, which isn't about a search still going.
+                                + (Solve.has-outcome && !Solve.outcome-is-error && !Solve.show-cancel ? "  " + Solve.outcome : "")
+                                + (Solve.has-running-note ? "  " + Solve.running-note : "")
                                 // Last, so its growing numbers don't move the other texts.
-                                + (Solve.show-step ? "  " + Solve.step-detail : "")
-                                + (Solve.has-outcome && !Solve.outcome-is-error ? "  " + Solve.outcome : "");
+                                + (Solve.show-step ? "  " + Solve.step-detail : "");
                     }
                     Check {
                         horizontal-stretch: 0;
-                        enabled: Solve.can-edit;
                         text: "Automatically load this save and start on Breeding Dashboard next time";
                         state: Dashboard.start-here ? 1 : 0;
                         clicked => { Dashboard.start-here-toggled(); }
@@ -950,15 +1041,22 @@ export component DashboardPage inherits Rectangle {
                         x: (parent.width - self.width) / 2;
                         y: (parent.height - self.height) / 2;
                         height: empty-box.preferred-height;
+                        // Amber when a search found nothing, so it isn't taken for "not run yet".
+                        background: Solve.no-path ? Theme.notice-background : Theme.card;
+                        border-color: Solve.no-path ? Theme.notice-border : Theme.card-border;
                         empty-box := VerticalLayout {
                             padding: 16px;
                             spacing: 8px;
                             Text {
                                 text: Dashboard.empty-title;
+                                color: Solve.no-path ? Theme.notice-text : Palette.foreground;
                                 font-size: 20px;
                                 font-weight: 600;
                             }
-                            MutedText { text: Dashboard.empty-message; }
+                            MutedText {
+                                text: Dashboard.empty-message;
+                                color: Solve.no-path ? Theme.notice-text : Theme.muted;
+                            }
                         }
                     }
                     if Dashboard.open-list == 1: Card {
@@ -973,7 +1071,6 @@ export component DashboardPage inherits Rectangle {
                                 font-weight: 600;
                             }
                             LineEdit {
-                                enabled: Solve.can-edit;
                                 text <=> Solve.surgery-query;
                                 placeholder-text: "Search surgery passives";
                                 accessible-label: "Search surgery passives";
@@ -982,9 +1079,9 @@ export component DashboardPage inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 8px;
                                 alignment: start;
-                                Button { text: "Select all"; enabled: Solve.can-edit; clicked => { Solve.surgery-bulk(0); } }
-                                Button { text: "Clear"; enabled: Solve.can-edit; clicked => { Solve.surgery-bulk(1); } }
-                                Button { text: "Reset to defaults"; enabled: Solve.can-edit; clicked => { Solve.surgery-bulk(2); } }
+                                Button { text: "Select all"; clicked => { Solve.surgery-bulk(0); } }
+                                Button { text: "Clear"; clicked => { Solve.surgery-bulk(1); } }
+                                Button { text: "Reset to defaults"; clicked => { Solve.surgery-bulk(2); } }
                             }
                             MutedText { text: Solve.surgery-status; }
                             ScrollView {
@@ -992,7 +1089,6 @@ export component DashboardPage inherits Rectangle {
                                 VerticalLayout {
                                     alignment: start;
                                     for row in Solve.surgery: Check {
-                                        enabled: Solve.can-edit;
                                         text: row.name;
                                         detail: row.detail;
                                         state: row.allowed ? 1 : 0;
@@ -1054,7 +1150,6 @@ export component DashboardPage inherits Rectangle {
                             }
                             Button {
                                 text: "Reset All";
-                                enabled: Target.can-edit;
                                 min-width: 72px;
                                 clicked => { Target.reset(); }
                                 Tooltip { text: @markdown("Clear the whole Target: Pal, gender, skills, and IVs."); }

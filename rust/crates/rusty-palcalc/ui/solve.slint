@@ -43,9 +43,14 @@ export global Solve {
     in property <string> time-assumption;
     in property <bool> has-running-note;
     in property <string> running-note;
-    in property <bool> can-edit;
     in property <bool> can-run;
+    // No search is running, so the button says Run. Otherwise it adds to the queue.
     in property <bool> show-run;
+    // The open Target Pal is waiting in the queue.
+    in property <bool> is-waiting;
+    // How many searches wait after the running one; empty for none.
+    in property <string> waiting-note;
+    out property <string> queue-label: root.is-waiting ? "Update Queue" : "Add to Queue";
     in property <bool> show-pause;
     in property <bool> show-resume;
     in property <bool> show-cancel;
@@ -58,6 +63,8 @@ export global Solve {
     in property <string> elapsed;
     in property <bool> has-outcome;
     in property <bool> outcome-is-error;
+    // The open Target Pal's last search found nothing: its outcome is shown in amber.
+    in property <bool> no-path;
     in property <string> outcome;
     // Shown when the fastest result is a Pal you already own; empty otherwise.
     in property <string> owned-hint;
@@ -118,7 +125,6 @@ component NumberBox inherits VerticalLayout {
     preferred-width: 0px;
     Text { text: root.label; }
     LineEdit {
-        enabled: Solve.can-edit;
         text <=> root.value;
         accessible-label: root.label;
         edited(text) => { Solve.box-edited(root.which, text); }
@@ -206,14 +212,12 @@ export component SolvePage inherits Rectangle {
                             spacing: 4px;
                             alignment: start;
                             Check {
-                                enabled: Solve.can-edit;
                                 text: "Allow Special Cakes for Passives";
                                 help: SolveHelp.cakes;
                                 state: Solve.cakes ? 1 : 0;
                                 clicked => { Solve.cakes-toggled(); }
                             }
                             Check {
-                                enabled: Solve.can-edit;
                                 text: "Avoid Philanthropist Pals";
                                 help: SolveHelp.avoid-philanthropist;
                                 state: Solve.avoid-philanthropist ? 1 : 0;
@@ -237,7 +241,6 @@ export component SolvePage inherits Rectangle {
                         HorizontalLayout {
                             spacing: 12px;
                             Check {
-                                enabled: Solve.can-edit;
                                 text: "Use Gender Reversers";
                                 help: SolveHelp.reversers;
                                 state: Solve.reversers ? 1 : 0;
@@ -245,7 +248,6 @@ export component SolvePage inherits Rectangle {
                                 horizontal-stretch: 1;
                             }
                             Check {
-                                enabled: Solve.can-edit;
                                 text: "Simplify Surgery Search";
                                 help: SolveHelp.simplify;
                                 state: Solve.skip-surgery ? 1 : 0;
@@ -257,7 +259,6 @@ export component SolvePage inherits Rectangle {
                                 horizontal-stretch: 1;
                                 Text { text: "Max Gold Cost"; }
                                 LineEdit {
-                                    enabled: Solve.can-edit;
                                     text <=> Solve.gold;
                                     accessible-label: "Max Gold Cost";
                                     edited(text) => { Solve.gold-edited(text); }
@@ -267,7 +268,6 @@ export component SolvePage inherits Rectangle {
                         }
                         Text { text: "Allowed Surgery Passives"; font-weight: 600; }
                         LineEdit {
-                            enabled: Solve.can-edit;
                             text <=> Solve.surgery-query;
                             placeholder-text: "Search surgery passives";
                             accessible-label: "Search surgery passives";
@@ -276,9 +276,9 @@ export component SolvePage inherits Rectangle {
                         HorizontalLayout {
                             spacing: 8px;
                             alignment: start;
-                            Button { text: "Select all"; enabled: Solve.can-edit; clicked => { Solve.surgery-bulk(0); } }
-                            Button { text: "Clear"; enabled: Solve.can-edit; clicked => { Solve.surgery-bulk(1); } }
-                            Button { text: "Reset to defaults"; enabled: Solve.can-edit; clicked => { Solve.surgery-bulk(2); } }
+                            Button { text: "Select all"; clicked => { Solve.surgery-bulk(0); } }
+                            Button { text: "Clear"; clicked => { Solve.surgery-bulk(1); } }
+                            Button { text: "Reset to defaults"; clicked => { Solve.surgery-bulk(2); } }
                         }
                         MutedText { text: Solve.surgery-status; }
                         ScrollView {
@@ -286,7 +286,6 @@ export component SolvePage inherits Rectangle {
                             VerticalLayout {
                                 alignment: start;
                                 for row in Solve.surgery: Check {
-                                    enabled: Solve.can-edit;
                                     text: row.name;
                                     detail: row.detail;
                                     state: row.allowed ? 1 : 0;
@@ -304,8 +303,8 @@ export component SolvePage inherits Rectangle {
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
-                    if Solve.show-run: ColorButton {
-                        text: "Run Solver";
+                    ColorButton {
+                        text: Solve.show-run ? "Run Solver" : Solve.queue-label;
                         enabled: Solve.can-run;
                         fill: Solve.can-run ? Theme.ready : Theme.slate;
                         hover-color: Solve.can-run ? Theme.ready-hover : Theme.slate-hover;
@@ -322,6 +321,7 @@ export component SolvePage inherits Rectangle {
                 spacing: 6px;
                 alignment: start;
                 Text { text: Solve.status; wrap: word-wrap; }
+                if Solve.waiting-note != "": MutedText { text: Solve.waiting-note; }
                 if Solve.elapsed != "": MutedText { text: Solve.elapsed; }
                 ProgressIndicator { progress: Solve.overall / 100; }
                 if Solve.show-step: MutedText { text: Solve.step-detail; }
@@ -329,7 +329,9 @@ export component SolvePage inherits Rectangle {
             }
 
             if Solve.has-outcome && Solve.outcome-is-error: ErrorBox { text: Solve.outcome; }
-            if Solve.has-outcome && !Solve.outcome-is-error: Text { text: Solve.outcome; wrap: word-wrap; }
+            // Not while another card's search runs: it would read as that search's outcome.
+            if Solve.no-path && !Solve.show-cancel: NoticeBox { text: Solve.outcome; }
+            if Solve.has-outcome && !Solve.outcome-is-error && !Solve.no-path && !Solve.show-cancel: Text { text: Solve.outcome; wrap: word-wrap; }
             if Solve.owned-hint != "": NoticeBox { text: Solve.owned-hint; }
 
             if Solve.has-paths: HorizontalLayout {
@@ -374,17 +376,24 @@ export component SolvePage inherits Rectangle {
                     preferred-width: 0px;
                     spacing: 8px;
                     alignment: start;
-                    Text { text: "Breeding steps"; font-weight: 600; font-size: 16px; }
-                    ColorButton {
-                        // The column is wide. Without this the button stretches
-                        // across it; the label stays its own width, at the left.
-                        cross-axis-self-alignment: start;
-                        text: "View in Breeding Dashboard";
-                        enabled: Solve.selected >= 0;
-                        fill: Theme.ready;
-                        hover-color: Theme.ready-hover;
-                        pressed-color: Theme.ready-pressed;
-                        clicked => { Solve.open-tree(); }
+                    HorizontalLayout {
+                        spacing: 16px;
+                        // The column is wide. Without this the button stretches across it.
+                        alignment: start;
+                        Text {
+                            text: "Breeding steps";
+                            font-weight: 600;
+                            font-size: 16px;
+                            vertical-alignment: center;
+                        }
+                        ColorButton {
+                            text: "View in Breeding Dashboard";
+                            enabled: Solve.selected >= 0;
+                            fill: Theme.ready;
+                            hover-color: Theme.ready-hover;
+                            pressed-color: Theme.ready-pressed;
+                            clicked => { Solve.open-tree(); }
+                        }
                     }
                     Card {
                         // The height has to be on the card. A rectangle does not take its
@@ -394,12 +403,16 @@ export component SolvePage inherits Rectangle {
                         // The inner layout is 100% so the scroller fills that band;
                         // otherwise it stays at the scroller's own small minimum.
                         width: 100%;
-                        height: min(560px, max(360px, steps-text.preferred-height + 24px));
+                        height: min(560px, max(360px, steps-text.preferred-height + 40px));
                         VerticalLayout {
                             width: 100%;
                             height: 100%;
                             padding: 12px;
-                            ScrollView {
+                            steps-scroll := ScrollView {
+                                // A text's own minimum is tiny, so without these nothing would
+                                // scroll. The extra room keeps the last line clear of the bars.
+                                content-width: max(self.visible-width, steps-text.preferred-width + 16px);
+                                content-height: max(self.visible-height, steps-text.preferred-height + 16px);
                                 // The longest line must scroll inside the column, not widen the page.
                                 min-width: 0px;
                                 min-height: 0px;
@@ -410,12 +423,31 @@ export component SolvePage inherits Rectangle {
                                     // The steps are a left-aligned block, from the top.
                                     x: 0px;
                                     y: 0px;
+                                    width: self.preferred-width;
+                                    height: self.preferred-height;
                                     text: Solve.path-text;
+                                    // Another path starts at its first step.
+                                    changed text => {
+                                        steps-scroll.content-x = 0px;
+                                        steps-scroll.content-y = 0px;
+                                    }
                                     font-family: "DejaVu Sans Mono";
                                     horizontal-alignment: left;
                                     wrap: no-wrap;
                                 }
                             }
+                        }
+                        // The scroller's own bar is a hairline until the pointer is on it. This
+                        // draws a clear one in the same place; dragging still uses that bar.
+                        if steps-scroll.content-height > steps-scroll.visible-height: Rectangle {
+                            // (shorter when there's a sideways bar below it)
+                            property <length> track: steps-scroll.visible-height - 32px - (steps-scroll.content-width > steps-scroll.visible-width ? 14px : 0px);
+                            x: parent.width - 12px - 4px - self.width;
+                            y: 12px + 16px + (self.track - self.height) * (-steps-scroll.content-y / (steps-scroll.content-height - steps-scroll.visible-height));
+                            width: 6px;
+                            height: max(24px, self.track * (steps-scroll.visible-height / steps-scroll.content-height));
+                            border-radius: 3px;
+                            background: Theme.muted;
                         }
                     }
                 }
