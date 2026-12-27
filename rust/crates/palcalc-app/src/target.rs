@@ -1478,18 +1478,44 @@ pub fn validate_preset_name(presets: &[Preset], name: &str, except: Option<usize
     }
 }
 
-/// The line under a preset's name.
+/// A passive's name, or its internal name when the game data gives none.
+pub fn passive_name(db: &GameData, skill: PassiveIdx) -> String {
+    let p = db.passive(skill);
+    if p.name.trim().is_empty() {
+        p.internal_name.clone()
+    } else {
+        p.name.clone()
+    }
+}
+
+/// The presets to list for a search, as places in `presets`: the preset's name or one of
+/// its passives matches, by the same rule as Search Passive Skills.
+pub fn search_presets(db: &GameData, presets: &[Preset], query: &str) -> Vec<usize> {
+    let query = query.trim();
+    presets
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| {
+            query.is_empty()
+                || crate::passive_search::matches(query, &p.name)
+                || p.required
+                    .iter()
+                    .chain(&p.optional)
+                    .any(|&skill| crate::passive_search::matches(query, &passive_name(db, skill)))
+        })
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// A preset's passives in one sentence.
 pub fn preset_summary(db: &GameData, preset: &Preset) -> String {
-    let name_of = |skill: PassiveIdx| {
-        let p = db.passive(skill);
-        if p.name.trim().is_empty() {
-            p.internal_name.clone()
-        } else {
-            p.name.clone()
-        }
+    let names = |skills: &[PassiveIdx]| -> Vec<String> {
+        skills
+            .iter()
+            .map(|&skill| passive_name(db, skill))
+            .collect()
     };
-    let required: Vec<String> = preset.required.iter().copied().map(name_of).collect();
-    let optional: Vec<String> = preset.optional.iter().copied().map(name_of).collect();
+    let (required, optional) = (names(&preset.required), names(&preset.optional));
     if required.is_empty() && optional.is_empty() {
         return "No passives".into();
     }

@@ -32,4 +32,4 @@ Pal portraits and other Palworld assets are owned by Pocket Pair, Inc.
 The third-party notices list everything else built into this program.
 
 Source code for a release is the matching tag of
-https://github.com/zechs83/palcalc
+https://github.com/zechs83/rusty-palcalc

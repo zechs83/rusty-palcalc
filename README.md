@@ -7,16 +7,16 @@
 <p align="center"><strong>A Palworld breeding calculator for Linux and Windows.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/zechs83/palcalc/actions/workflows/rust.yml"><img src="https://github.com/zechs83/palcalc/actions/workflows/rust.yml/badge.svg?branch=main&event=push" alt="Build status"></a>
-  <a href="https://github.com/zechs83/palcalc/releases"><img src="https://img.shields.io/github/v/release/zechs83/palcalc?include_prereleases&sort=semver&label=release" alt="Latest release"></a>
+  <a href="https://github.com/zechs83/rusty-palcalc/actions/workflows/rust.yml"><img src="https://github.com/zechs83/rusty-palcalc/actions/workflows/rust.yml/badge.svg?branch=main&event=push" alt="Build status"></a>
+  <a href="https://github.com/zechs83/rusty-palcalc/releases"><img src="https://img.shields.io/github/v/release/zechs83/rusty-palcalc?include_prereleases&sort=semver&label=release" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/platforms-Linux%20%7C%20Windows-blue" alt="Platforms: Linux and Windows">
   <a href="rust/crates/rusty-palcalc/Licenses/RUSTY-PALCALC.txt"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
-  <a href="https://github.com/zechs83/palcalc/releases"><img src="https://img.shields.io/github/downloads/zechs83/palcalc/total?label=downloads" alt="Total downloads"></a>
+  <a href="https://github.com/zechs83/rusty-palcalc/releases"><img src="https://img.shields.io/github/downloads/zechs83/rusty-palcalc/total?label=downloads" alt="Total downloads"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/zechs83/palcalc/releases"><strong>Download</strong></a> ·
-  <a href="https://github.com/zechs83/palcalc/issues">Report a problem</a> ·
+  <a href="https://github.com/zechs83/rusty-palcalc/releases"><strong>Download</strong></a> ·
+  <a href="https://github.com/zechs83/rusty-palcalc/issues">Report a problem</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="LIMITATIONS.md">Limitations</a> ·
   <a href="https://github.com/tylercamp/palcalc">Original PalCalc</a>
@@ -32,7 +32,17 @@ Rusty PalCalc reads your Palworld save, finds the fastest ways to breed the Pal 
 > **Xbox / Game Pass saves are not supported.** If you play on Xbox or Game Pass, use the original [tylercamp/palcalc](https://github.com/tylercamp/palcalc) on Windows.
 
 > [!NOTE]
-> This is a beta. Expect rough edges, and please [report problems](https://github.com/zechs83/palcalc/issues).
+> This is a beta. Expect rough edges, and please [report problems](https://github.com/zechs83/rusty-palcalc/issues).
+
+## About the project
+
+Rusty PalCalc brings PalCalc's breeding calculator to Linux and Windows as a single program written in Rust.
+
+- **The same answers as the original.** It aims to read saves and find breeding paths the way PalCalc does, and automated tests compare the two.
+- **Its own screens.** The layout and some extras differ where that makes planning easier.
+- **Kept up to date.** Game data and solver fixes from the original are brought over as they're released.
+
+Not everything in the original is here yet. PalCalc by Tyler Camp is still the source of the game data and breeding research this project relies on.
 
 ## Features
 
@@ -47,7 +57,7 @@ Rusty PalCalc reads your Palworld save, finds the fastest ways to breed the Pal 
 
 ## Download
 
-Get the latest version from the [Releases page](https://github.com/zechs83/palcalc/releases).
+Get the latest version from the [Releases page](https://github.com/zechs83/rusty-palcalc/releases).
 
 | System | File | How to start it |
 | --- | --- | --- |
@@ -64,8 +74,8 @@ Keep the folder somewhere you can write to: the program keeps everything in a `d
 You need [Rust](https://rustup.rs/), and the right Rust version is picked automatically from `rust/rust-toolchain.toml`.
 
 ```fish
-git clone https://github.com/zechs83/palcalc.git
-cd palcalc/rust
+git clone https://github.com/zechs83/rusty-palcalc.git
+cd rusty-palcalc/rust
 cargo run --release -p rusty-palcalc
 ```
 

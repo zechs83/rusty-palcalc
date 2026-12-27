@@ -12,7 +12,7 @@ use crate::filters;
 use crate::remembered::{
     GameSettingsBoxes, Remembered, SavedTarget, SolverBoxes, SurgeryChoices, TargetGender,
 };
-use crate::target::{Catalogs, Slot, TargetEditor};
+use crate::target::{Catalogs, Slot, TargetEditor, passive_name};
 
 /// Empty-tree title on the dashboard (C# `BreedingTreeViewModel.EmptyTitle`).
 pub const EMPTY_TITLE: &str = "No breeding path yet";
@@ -346,15 +346,6 @@ fn passives_summary(db: &GameData, card: &TargetPalCard) -> String {
     text
 }
 
-fn passive_name(db: &GameData, skill: PassiveIdx) -> String {
-    let p = db.passive(skill);
-    if p.name.trim().is_empty() {
-        p.internal_name.clone()
-    } else {
-        p.name.clone()
-    }
-}
-
 fn attack_name(db: &GameData, skill: AttackIdx) -> String {
     let a = db.attack(skill);
     if a.name.trim().is_empty() {
@@ -552,6 +543,7 @@ pub fn reset_all_settings(db: &GameData, remembered: &mut Remembered) {
     remembered.surgery = SurgeryChoices::new(db);
     filters::reset_to_defaults(db, &mut remembered.filters);
     remembered.start_on_dashboard = false;
+    remembered.group_passives = false;
 }
 
 #[cfg(test)]
@@ -712,6 +704,7 @@ mod tests {
         let db = GameData::embedded();
         let mut remembered = Remembered::new(db);
         remembered.start_on_dashboard = true;
+        remembered.group_passives = true;
         remembered.game.texts[0] = "45".into();
         remembered.solver.max_wild_pals = "4".into();
         remembered.targets.push(SavedTarget {
@@ -727,6 +720,7 @@ mod tests {
         });
         reset_all_settings(db, &mut remembered);
         assert!(!remembered.start_on_dashboard);
+        assert!(!remembered.group_passives);
         assert_eq!(remembered.game, GameSettingsBoxes::default());
         assert_eq!(remembered.solver.max_wild_pals, "1");
         assert_eq!(remembered.solver.max_breeding_steps, "10");

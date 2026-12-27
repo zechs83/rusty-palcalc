@@ -1,0 +1,151 @@
+// The Passive Skill Presets window: every preset with its passives, a search box, and
+// Apply, Rename, Overwrite, and Delete. It opens from the Presets button in the Target
+// editor (Save as Preset sits beside that button) and closes with Close, ×, Escape, or by
+// applying a preset. Rust fills it through the Target global (src/app.rs). The name and
+// confirm boxes open on top of it.
+import { Button, LineEdit, ScrollView, Palette } from "std-widgets.slint";
+import { Theme, MutedText, Panel, RankBadge } from "widgets.slint";
+import { Target, Dialog, PresetPassive } from "target.slint";
+
+// Up to four passives on one line, each with its rank icon.
+component PassiveLine inherits HorizontalLayout {
+    in property <string> label;
+    in property <[PresetPassive]> passives;
+    spacing: 14px;
+    alignment: start;
+    Text {
+        text: root.label;
+        width: 58px;
+        font-size: 12px;
+        color: Theme.muted;
+        vertical-alignment: center;
+    }
+    for passive in root.passives: HorizontalLayout {
+        spacing: 5px;
+        VerticalLayout {
+            alignment: center;
+            RankBadge { rank: passive.rank; }
+        }
+        Text {
+            text: passive.name;
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+export component PresetsOverlay inherits Panel {
+    title: "Passive Skill Presets";
+    panel-width: 1080px;
+    panel-height: 720px;
+    close => { Target.presets-close(); }
+    escaped => { Target.presets-close(); }
+    // A dialog on top takes the focus, and loses it when it closes, so bring it back here.
+    property <bool> dialog-open: Dialog.visible;
+    changed dialog-open => { if !root.dialog-open { search.focus(); } }
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: "Search";
+            vertical-alignment: center;
+        }
+        search := LineEdit {
+            text: Target.preset-query;
+            placeholder-text: "Preset or passive name";
+            accessible-label: "Search presets";
+            // The window is made each time it opens, so this focuses the new box.
+            init => { self.focus(); }
+            edited(value) => { Target.preset-searched(value); }
+        }
+    }
+    MutedText { text: Target.preset-count; }
+    Rectangle {
+        vertical-stretch: 1;
+        border-width: 1px;
+        border-color: Theme.card-border;
+        border-radius: 6px;
+        clip: true;
+        list := ScrollView {
+            VerticalLayout {
+                alignment: start;
+                // Scroll by the real height of the rows.
+                min-height: self.preferred-height;
+                for preset[i] in Target.presets: row := Rectangle {
+                    // Tab can reach a row that's scrolled away, so bring it into view.
+                    property <bool> has-focus: row-keys.has-focus || rename.has-focus || overwrite.has-focus || delete.has-focus;
+                    changed has-focus => {
+                        if self.has-focus {
+                            if self.y + list.content-y < 0 {
+                                list.content-y = -self.y;
+                            } else if self.y + self.height + list.content-y > list.visible-height {
+                                list.content-y = list.visible-height - self.y - self.height;
+                            }
+                        }
+                    }
+                    background: row-area.has-hover ? Palette.accent-background.transparentize(0.85)
+                        : Math.mod(i, 2) == 1 ? Palette.alternate-background : transparent;
+                    row-area := TouchArea {
+                        mouse-cursor: pointer;
+                        accessible-role: button;
+                        accessible-label: "Apply " + preset.name + ". " + preset.summary;
+                        accessible-action-default => { Target.preset-apply(preset.index); }
+                        clicked => { Target.preset-apply(preset.index); }
+                    }
+                    row-keys := FocusScope {
+                        width: 0;
+                        key-pressed(event) => {
+                            if event.text == " " || event.text == Key.Return {
+                                Target.preset-apply(preset.index);
+                                return accept;
+                            }
+                            reject
+                        }
+                    }
+                    if row-keys.has-focus: Rectangle {
+                        border-width: 1px;
+                        border-radius: 4px;
+                        border-color: Palette.foreground.transparentize(0.4);
+                    }
+                    HorizontalLayout {
+                        padding: 10px;
+                        spacing: 6px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 5px;
+                            Text {
+                                text: preset.name;
+                                font-weight: 600;
+                                overflow: elide;
+                            }
+                            if preset.required.length > 0: PassiveLine { label: "Required"; passives: preset.required; }
+                            if preset.optional.length > 0: PassiveLine { label: "Optional"; passives: preset.optional; }
+                            if preset.required.length + preset.optional.length == 0: MutedText { text: "No passives"; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                rename := Button {
+                                    text: "Rename";
+                                    clicked => { Target.preset-rename(preset.index); }
+                                }
+                                overwrite := Button {
+                                    text: "Overwrite";
+                                    clicked => { Target.preset-overwrite(preset.index); }
+                                    Tooltip { text: @markdown("Replace this preset's passives with the ones chosen now."); }
+                                }
+                                delete := Button {
+                                    text: "Delete";
+                                    clicked => { Target.preset-delete(preset.index); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    MutedText { text: Target.preset-current; }
+}

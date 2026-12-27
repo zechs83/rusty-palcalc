@@ -6,10 +6,9 @@
 //! Columns: Pal, Gender, Level, Owner, Location, Map Coords, HP, ATK, DEF, then one
 //! "Passive Skills" column per passive and one "Attack Skills" column per attack of the Pal
 //! with the most (the rest of those headers are blank). Values are quoted; padding cells
-//! are empty. Two differences: the original crashes on a save where no Pal has a passive
-//! (or an attack), and Rusty PalCalc writes one empty column instead; and the original
-//! separates values with the system's list separator, while Rusty PalCalc always uses a
-//! comma (what the original writes in English).
+//! are empty, and there is one empty column when no Pal has a passive (or an attack). One
+//! difference: the original separates values with the system's list separator, while Rusty
+//! PalCalc always uses a comma (what the original writes in English).
 
 use palcalc_data::{AttackRef, GameData, Gender, Localized, PassiveRef};
 use palcalc_savegame::{ContainerKind, LocationType, PalInstance, WorldContents};

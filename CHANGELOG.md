@@ -17,6 +17,14 @@ What changed in each version of Rusty PalCalc, newest first.
 - Gold and rainbow passives on the breeding tree now have their in-game look, with the triangle pattern behind them. Rainbow ones fade from green to purple instead of being dark red.
 - Hovering a Pal's picture or name on the breeding tree shows its Paldex number. The tooltips there also have a solid dark background now, so they are easier to read.
 - Hovering **Minimum IVs** on the Target editor explains which of your Pals a search picks when several would work equally.
+- The Breeding Dashboard gives the breeding tree about half again as much room at the default window size. The solver settings are packed into three rows, the side panes are narrower, and the search status shares a line with the start-here checkbox.
+- While a search runs, the dashboard also shows how many pairings it has checked in the current step, as the Solve tab does.
+- On the dashboard, the note about a Pal you already own now sits right above the results, the results list shows passives only when they differ between results, and the three Minimum IV boxes share one row.
+- Presets now open in their own window, which lists each preset with its passives and their ranks. Search by preset or passive name, click one to use it, and rename, overwrite, or delete it from its row. **Save as Preset** is now in the Skills box beside Presets, and needs at least one passive chosen.
+- When you name or rename a preset, the cursor starts in the Name box, and Escape cancels any confirm box.
+- Search Passive Skills has a **Group by type** checkbox, off by default and remembered. It lists versions of the same skill together from strongest to weakest, under headings such as Attack, Work Speed, and Fire Attacks.
+- Hovering a picker whose chosen name is too long for its box shows the whole name.
+- Fixed Reset All Settings leaving typed text in the solver number boxes, Max Gold Cost, and the surgery search, even though the settings themselves had been reset.
 
 ## 0.1.0-beta.3 - Dec 23, 2026
 

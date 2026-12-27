@@ -7,9 +7,19 @@ import { PassiveSearch } from "passive_search.slint";
 
 export { DropItem }
 
+export struct PresetPassive {
+    name: string,
+    // Picks the rank icon.
+    rank: int,
+}
+
+// `index` is the preset's place in the whole list, which a search may shorten.
 export struct PresetItem {
+    index: int,
     name: string,
     summary: string,
+    required: [PresetPassive],
+    optional: [PresetPassive],
 }
 
 export global Target {
@@ -43,6 +53,12 @@ export global Target {
     in property <int> open-picker: -1;
     in property <[PresetItem]> presets;
     in property <bool> presets-open;
+    in property <string> preset-query;
+    in property <string> preset-count;
+    // False while no passive is chosen, so an empty preset isn't saved by accident.
+    in property <bool> can-save-preset;
+    // The passives chosen now, which Overwrite would store.
+    in property <string> preset-current;
     in property <string> readiness;
     in property <string> summary;
     in property <string> validation;
@@ -66,7 +82,9 @@ export global Target {
     callback ivs-reset();
     callback skills-reset();
     callback skills-tab-picked(index: int);
-    callback presets-toggled();
+    callback presets-show();
+    callback presets-close();
+    callback preset-searched(text: string);
     callback preset-apply(index: int);
     callback preset-rename(index: int);
     callback preset-overwrite(index: int);
@@ -167,7 +185,7 @@ component SlotPair inherits HorizontalLayout {
 // and the Breeding Dashboard both show this, bound to the same Target global.
 // While a search runs, `can-edit` is false and every box stays locked.
 export component TargetEditorForm inherits VerticalLayout {
-    // The dashboard pane is too narrow for all three IV boxes on one line.
+    // For the dashboard pane: Gender takes only the room it needs.
     in property <bool> narrow: false;
     alignment: start;
     spacing: 10px;
@@ -232,51 +250,16 @@ export component TargetEditorForm inherits VerticalLayout {
                                 Tooltip { text: @markdown("Search Passive Skills"); }
                             }
                             Button {
+                                text: "Save as Preset";
+                                enabled: Target.can-edit && Target.can-save-preset;
+                                clicked => { Target.preset-save-new(); }
+                                Tooltip { text: @markdown("Save the required and optional passives chosen now as a new preset. Attack skills aren't saved."); }
+                            }
+                            Button {
                                 text: "Presets";
                                 enabled: Target.can-edit;
                                 accessible-label: "Passive Skill Presets";
-                                clicked => { Target.presets-toggled(); }
-                            }
-                        }
-                        if Target.presets-open: Card {
-                            VerticalLayout {
-                                padding: 8px;
-                                spacing: 6px;
-                                if Target.presets.length == 0: MutedText { text: "No presets yet."; }
-                                for preset[i] in Target.presets: HorizontalLayout {
-                                    spacing: 2px;
-                                    Button {
-                                        horizontal-stretch: 1;
-                                        enabled: Target.can-edit;
-                                        text: preset.name;
-                                        accessible-label: preset.name;
-                                        clicked => { Target.preset-apply(i); }
-                                        Tooltip { text: @markdown("\{preset.summary}"); }
-                                    }
-                                    Button {
-                                        text: "✎";
-                                        enabled: Target.can-edit;
-                                        accessible-label: "Rename Preset";
-                                        clicked => { Target.preset-rename(i); }
-                                    }
-                                    Button {
-                                        text: "⟳";
-                                        enabled: Target.can-edit;
-                                        accessible-label: "Overwrite Preset";
-                                        clicked => { Target.preset-overwrite(i); }
-                                    }
-                                    Button {
-                                        text: "✕";
-                                        enabled: Target.can-edit;
-                                        accessible-label: "Delete Preset";
-                                        clicked => { Target.preset-delete(i); }
-                                    }
-                                }
-                                Button {
-                                    text: "Save passives as new preset...";
-                                    enabled: Target.can-edit;
-                                    clicked => { Target.preset-save-new(); }
-                                }
+                                clicked => { Target.presets-show(); }
                             }
                         }
                         MutedText { text: Target.passive-help; }
@@ -433,51 +416,7 @@ export component TargetEditorForm inherits VerticalLayout {
                         MutedText {
                             text: "Enter the lowest IV you want for each stat, from 0 to 100. Leave a box blank (or 0) to accept any value.";
                         }
-                        // The dashboard pane stacks the three IVs. Equal label widths
-                        // keep the number boxes in one column.
-                        if root.narrow: VerticalLayout {
-                            spacing: 6px;
-                            HorizontalLayout {
-                                spacing: 8px;
-                                Text { text: "Min HP"; width: 64px; vertical-alignment: center; }
-                                LineEdit {
-                                    width: 64px;
-                                    enabled: Target.can-edit;
-                                    text <=> Target.min-hp;
-                                    placeholder-text: "Any";
-                                    accessible-label: "Minimum HP IV";
-                                    edited(text) => { Target.iv-edited(0, text); }
-                                    Tooltip { text: @markdown("The lowest HP IV the bred pal should have, from 0 to 100."); }
-                                }
-                            }
-                            HorizontalLayout {
-                                spacing: 8px;
-                                Text { text: "Min ATK"; width: 64px; vertical-alignment: center; }
-                                LineEdit {
-                                    width: 64px;
-                                    enabled: Target.can-edit;
-                                    text <=> Target.min-attack;
-                                    placeholder-text: "Any";
-                                    accessible-label: "Minimum Attack IV";
-                                    edited(text) => { Target.iv-edited(1, text); }
-                                    Tooltip { text: @markdown("The lowest Attack IV the bred pal should have, from 0 to 100."); }
-                                }
-                            }
-                            HorizontalLayout {
-                                spacing: 8px;
-                                Text { text: "Min DEF"; width: 64px; vertical-alignment: center; }
-                                LineEdit {
-                                    width: 64px;
-                                    enabled: Target.can-edit;
-                                    text <=> Target.min-defense;
-                                    placeholder-text: "Any";
-                                    accessible-label: "Minimum Defense IV";
-                                    edited(text) => { Target.iv-edited(2, text); }
-                                    Tooltip { text: @markdown("The lowest Defense IV the bred pal should have, from 0 to 100."); }
-                                }
-                            }
-                        }
-                        if !root.narrow: HorizontalLayout {
+                        HorizontalLayout {
                             spacing: 12px;
                             alignment: start;
                             HorizontalLayout {

@@ -55,7 +55,8 @@ use palcalc_app::navigation::{self, NavState};
 use palcalc_app::passive_search;
 use palcalc_app::remembered::CONTAINER_KEYS;
 use palcalc_app::remembered::{
-    GameBox, GameSettingsBoxes, Remembered, SolverBoxes, SurgeryChoices, is_blank, same_path,
+    GameBox, GameSettingsBoxes, Preset, Remembered, SolverBoxes, SurgeryChoices, is_blank,
+    same_path,
 };
 use palcalc_app::results::{self, ResultRow, format_results_header};
 use palcalc_app::saved_paths::{self, OLDER_SAVE_NOTE, PathsFile, SavedPaths};
@@ -70,7 +71,8 @@ use palcalc_app::solve::{
 };
 use palcalc_app::target::{
     ATTACK_HELP, Availability, Catalogs, PASSIVE_HELP, SkillAvailability, TargetEditor, add_preset,
-    preset_summary, rename_preset, skill_availability, validate_preset_name, view as target_view,
+    passive_name, preset_summary, rename_preset, search_presets, skill_availability,
+    validate_preset_name, view as target_view,
 };
 use palcalc_app::tree::{
     self, PassiveRole, PassiveTier, TreeInput, TreeLayout, TreeSource, ViewState,
@@ -87,8 +89,8 @@ use crate::{
     About, AboutLineItem, AboutPartItem, AboutTranslationItem, ContainerItem, Crash, Dashboard,
     Dialog, DropItem, Filters, HelpMenu, LicenseItem, LoadSave, MainWindow, Nav, PalCheckItem,
     PalRowItem, PassiveSearch, PassiveSearchRow, PathItem, PlayerFilesItem, PresetItem,
-    ResultTableItem, SaveChoiceItem, Solve, SurgeryItem, Target, TargetCardItem, TreeCardItem,
-    TreePairItem, TreePassiveItem, TreeRowItem,
+    PresetPassive, ResultTableItem, SaveChoiceItem, Solve, SurgeryItem, Target, TargetCardItem,
+    TreeCardItem, TreePairItem, TreePassiveItem, TreeRowItem,
 };
 
 /// One fade of the results highlight. The same time as `GlowBorder` in `ui/widgets.slint`.
@@ -99,7 +101,7 @@ const LICENSE_NOTICES: &str = include_str!("../Licenses/THIRD-PARTY-NOTICES.txt"
 const LICENSE_GPL: &str = include_str!("../../palcalc-ooz/COPYING");
 
 /// Where problems are reported.
-pub const ISSUES_URL: &str = "https://github.com/zechs83/palcalc/issues";
+pub const ISSUES_URL: &str = "https://github.com/zechs83/rusty-palcalc/issues";
 
 /// Writes wait this long after the last change, so typing doesn't write on every key.
 pub const SAVE_DELAY: Duration = Duration::from_millis(500);
@@ -207,6 +209,7 @@ struct State {
     /// Text in the open picker's search field. Not the chosen Pal or skill.
     picker_query: String,
     presets_open: bool,
+    preset_query: String,
     dialog: TargetDialog,
     show_other_tabs: bool,
     tab: usize,
@@ -424,6 +427,7 @@ impl App {
                 open_picker: -1,
                 picker_query: String::new(),
                 presets_open: false,
+                preset_query: String::new(),
                 dialog: TargetDialog::None,
                 show_other_tabs: false,
                 tab: navigation::LOAD_SAVE_TAB,
@@ -527,6 +531,7 @@ impl App {
         inner.push();
         inner.push_rows();
         inner.push_filters();
+        inner.push_presets();
         inner.push_target();
 
         inner.clone().guard(|| inner.detect());
@@ -646,7 +651,10 @@ fn connect(ui: &MainWindow, inner: &Rc<Inner>) {
         .section_reset(TargetEditor::clear_skills));
     on!(target, on_skills_tab_picked, |me, index| me
         .skills_tab_picked(index));
-    on!(target, on_presets_toggled, |me| me.presets_toggled());
+    on!(target, on_presets_show, |me| me.presets_show());
+    on!(target, on_presets_close, |me| me.presets_close());
+    on!(target, on_preset_searched, |me, text| me
+        .preset_searched(&text));
     on!(target, on_preset_apply, |me, index| me.preset_apply(index));
     on!(target, on_preset_rename, |me, index| me
         .preset_rename(index));
@@ -704,6 +712,8 @@ fn connect(ui: &MainWindow, inner: &Rc<Inner>) {
     on!(passives, on_close, |me| me.close_passive_search());
     on!(passives, on_searched, |me, text| me
         .passive_search_typed(&text));
+    on!(passives, on_group_toggled, |me| me
+        .passive_search_group_toggled());
     on!(passives, on_header_clicked, |me, column| me
         .passive_search_sorted(column));
     let solve = ui.global::<Solve>();
@@ -1644,14 +1654,27 @@ impl Inner {
         self.push_target();
     }
 
-    fn presets_toggled(self: &Rc<Self>) {
+    /// Opens the presets window with an empty search.
+    fn presets_show(self: &Rc<Self>) {
         if self.state.borrow().solve_running {
             return;
         }
         let mut s = self.state.borrow_mut();
-        s.presets_open = !s.presets_open;
+        s.presets_open = true;
+        s.preset_query.clear();
         drop(s);
+        self.push_presets();
         self.push_target();
+    }
+
+    fn presets_close(self: &Rc<Self>) {
+        self.state.borrow_mut().presets_open = false;
+        self.push_target();
+    }
+
+    fn preset_searched(self: &Rc<Self>, text: &str) {
+        text.clone_into(&mut self.state.borrow_mut().preset_query);
+        self.push_presets();
     }
 
     fn preset_apply(self: &Rc<Self>, index: i32) {
@@ -1688,7 +1711,6 @@ impl Inner {
             text: preset.name.clone(),
             rename: Some(i),
         };
-        s.presets_open = false;
         drop(s);
         self.push_target();
     }
@@ -1715,7 +1737,6 @@ impl Inner {
             delete: None,
             reset: false,
         };
-        s.presets_open = false;
         drop(s);
         self.push_target();
     }
@@ -1739,7 +1760,6 @@ impl Inner {
             delete: Some(i),
             reset: false,
         };
-        s.presets_open = false;
         drop(s);
         self.push_target();
     }
@@ -1754,7 +1774,6 @@ impl Inner {
             text: String::new(),
             rename: None,
         };
-        s.presets_open = false;
         drop(s);
         self.push_target();
     }
@@ -1786,6 +1805,7 @@ impl Inner {
             s.dialog = TargetDialog::None;
         }
         self.save_presets();
+        self.push_presets();
         self.push_target();
     }
 
@@ -1823,6 +1843,7 @@ impl Inner {
             s.dialog = TargetDialog::None;
         }
         self.save_presets();
+        self.push_presets();
         self.push_target();
     }
 
@@ -2123,6 +2144,51 @@ impl Inner {
         self.ui().global::<Target>().set_open_picker(which);
     }
 
+    /// The presets window's list. Apart from `push_target`, because a new list makes the
+    /// window build every row again: only when it opens, for a search, or after a change.
+    fn push_presets(&self) {
+        let ui = self.ui();
+        let s = self.state.borrow();
+        let t = ui.global::<Target>();
+        t.set_preset_query(s.preset_query.as_str().into());
+        let presets = &s.remembered.presets;
+        let shown = search_presets(self.db, presets, &s.preset_query);
+        t.set_preset_count(
+            match (shown.len(), presets.len()) {
+                (_, 0) => "No presets yet.".to_owned(),
+                (n, all) if n < all => format!("{n} of {all} presets. Click one to use it."),
+                (1, _) => "1 preset. Click it to use it.".to_owned(),
+                (n, _) => format!("{n} presets. Click one to use it."),
+            }
+            .into(),
+        );
+        let passives = |skills: &[PassiveIdx]| {
+            let list: Vec<PresetPassive> = skills
+                .iter()
+                .map(|&skill| PresetPassive {
+                    name: passive_name(self.db, skill).into(),
+                    rank: self.db.passive(skill).rank,
+                })
+                .collect();
+            ModelRc::new(VecModel::from(list))
+        };
+        t.set_presets(ModelRc::new(VecModel::from(
+            shown
+                .iter()
+                .map(|&i| {
+                    let p = &presets[i];
+                    PresetItem {
+                        index: i as i32,
+                        name: p.name.as_str().into(),
+                        summary: preset_summary(self.db, p).into(),
+                        required: passives(&p.required),
+                        optional: passives(&p.optional),
+                    }
+                })
+                .collect::<Vec<_>>(),
+        )));
+    }
+
     /// Why each chosen Target skill can't be used, shown on its closed box. Filters, the
     /// Solve tab, and surgery change this too, so [`Self::push`] calls it as well.
     fn push_slot_warnings(&self) {
@@ -2198,16 +2264,13 @@ impl Inner {
         t.set_skills_tab(s.skills_tab as i32);
         t.set_open_picker(s.open_picker);
         t.set_presets_open(s.presets_open);
-        t.set_presets(ModelRc::new(VecModel::from(
-            s.remembered
-                .presets
-                .iter()
-                .map(|p| PresetItem {
-                    name: p.name.as_str().into(),
-                    summary: preset_summary(self.db, p).into(),
-                })
-                .collect::<Vec<_>>(),
-        )));
+        let chosen = Preset {
+            name: String::new(),
+            required: editor.required_passives(&self.catalogs),
+            optional: editor.optional_passives(&self.catalogs),
+        };
+        t.set_can_save_preset(!chosen.required.is_empty() || !chosen.optional.is_empty());
+        t.set_preset_current(format!("Chosen now: {}", preset_summary(self.db, &chosen)).into());
         t.set_readiness(v.readiness.into());
         t.set_summary(v.summary.into());
         t.set_validation(v.validation.into());
@@ -3250,7 +3313,7 @@ impl Inner {
                 }
             })
             .collect();
-        let results: Vec<ResultTableItem> = s
+        let result_items: Vec<ResultTableItem> = s
             .solve_rows
             .iter()
             .enumerate()
@@ -3263,9 +3326,13 @@ impl Inner {
                 locations: row.input_locations.as_str().into(),
             })
             .collect();
+        let passives_differ = results::passives_differ(&s.solve_rows);
         drop(s);
+        self.ui()
+            .global::<Dashboard>()
+            .set_show_passives(passives_differ);
         update_model(&self.card_model, cards);
-        update_model(&self.result_model, results);
+        update_model(&self.result_model, result_items);
     }
 
     /// Lays out the selected path when the path or the highlight inputs changed, then
@@ -3559,7 +3626,7 @@ impl Inner {
     }
 
     /// Opens Search Passive Skills fresh, like the original's new window: empty search,
-    /// name order.
+    /// name order. Group by type stays as it was left.
     fn open_passive_search(&self) {
         let mut s = self.state.borrow_mut();
         s.passive_search_open = true;
@@ -3579,7 +3646,8 @@ impl Inner {
         self.push_passive_search();
     }
 
-    fn passive_search_sorted(&self, column: i32) {
+    /// A column click sorts the plain list, so it also unchecks Group by type.
+    fn passive_search_sorted(self: &Rc<Self>, column: i32) {
         let column = match column {
             0 => passive_search::Column::Tier,
             1 => passive_search::Column::Name,
@@ -3588,7 +3656,21 @@ impl Inner {
         };
         let mut s = self.state.borrow_mut();
         s.passive_search_sort = s.passive_search_sort.clicked(column);
+        let was_grouped = std::mem::take(&mut s.remembered.group_passives);
         drop(s);
+        if was_grouped {
+            self.mark_settings();
+        }
+        self.push_passive_search();
+    }
+
+    /// Group by type on or off. Off goes back to name order.
+    fn passive_search_group_toggled(self: &Rc<Self>) {
+        let mut s = self.state.borrow_mut();
+        s.remembered.group_passives = !s.remembered.group_passives;
+        s.passive_search_sort = passive_search::Sort::default();
+        drop(s);
+        self.mark_settings();
         self.push_passive_search();
     }
 
@@ -3601,18 +3683,32 @@ impl Inner {
             return;
         }
         let rows = &self.passive_rows;
-        let shown = passive_search::shown(rows, &s.passive_search_query, s.passive_search_sort);
-        let items: Vec<PassiveSearchRow> = shown
-            .iter()
-            .map(|&i| {
-                let row = &rows[i];
-                PassiveSearchRow {
-                    name: row.name.as_str().into(),
-                    description: row.description.as_str().into(),
-                    rank: row.rank,
-                }
-            })
-            .collect();
+        let item = |i: usize| {
+            let row = &rows[i];
+            PassiveSearchRow {
+                heading: SharedString::new(),
+                name: row.name.as_str().into(),
+                description: row.description.as_str().into(),
+                rank: row.rank,
+            }
+        };
+        let mut found = passive_search::search(rows, &s.passive_search_query);
+        let count = found.len();
+        let items: Vec<PassiveSearchRow> = if s.remembered.group_passives {
+            passive_search::grouped(self.db, rows, &found)
+                .into_iter()
+                .flat_map(|(title, found)| {
+                    let heading = PassiveSearchRow {
+                        heading: title.into(),
+                        ..Default::default()
+                    };
+                    std::iter::once(heading).chain(found.into_iter().map(item))
+                })
+                .collect()
+        } else {
+            passive_search::sort(rows, &mut found, s.passive_search_sort);
+            found.into_iter().map(item).collect()
+        };
         update_model(&self.passive_search_model, items);
         g.set_rows(ModelRc::from(self.passive_search_model.clone()));
         g.set_query(s.passive_search_query.as_str().into());
@@ -3623,8 +3719,9 @@ impl Inner {
             Some(passive_search::Column::Description) => 2,
         });
         g.set_descending(s.passive_search_sort.descending);
+        g.set_grouped(s.remembered.group_passives);
         g.set_count_line(
-            match shown.len() {
+            match count {
                 1 => "1 passive skill".to_owned(),
                 n => format!("{n} passive skills"),
             }

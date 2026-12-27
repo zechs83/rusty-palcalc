@@ -19,7 +19,7 @@ delete the folder.
 
 Help and source code
 --------------------
-https://github.com/zechs83/palcalc
+https://github.com/zechs83/rusty-palcalc
 
 Disclaimer
 ----------

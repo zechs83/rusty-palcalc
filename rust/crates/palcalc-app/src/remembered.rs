@@ -83,6 +83,8 @@ pub const CONTAINER_KEYS: [&str; 8] = [
 pub struct Remembered {
     /// "Start here next time": load the last save and open the dashboard at launch.
     pub start_on_dashboard: bool,
+    /// "Group by type" in Search Passive Skills. Rusty PalCalc only.
+    pub group_passives: bool,
     /// What the save box shows.
     pub save_path: String,
     /// The world folder loaded now; none until a save loads.
@@ -102,6 +104,7 @@ impl Remembered {
     pub fn new(db: &GameData) -> Remembered {
         Remembered {
             start_on_dashboard: false,
+            group_passives: false,
             save_path: String::new(),
             world_folder: None,
             recent_saves: Vec::new(),
@@ -130,6 +133,9 @@ impl Remembered {
     fn restore_settings(&mut self, db: &GameData, s: &PortableSettings) {
         if let Some(start) = s.start_on_dashboard {
             self.start_on_dashboard = start;
+        }
+        if let Some(group) = s.group_passives {
+            self.group_passives = group;
         }
         if let Some(g) = &s.game_settings {
             let game = &mut self.game;
@@ -387,6 +393,8 @@ impl Remembered {
                 ),
             }),
             start_on_dashboard: Some(self.start_on_dashboard),
+            // Written only when on, as avoid_philanthropist above.
+            group_passives: self.group_passives.then_some(true),
         }
     }
 

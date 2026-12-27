@@ -2,7 +2,7 @@
 // went wrong" box. Filters, Target, Solve, and Breeding Dashboard only show once a
 // save has loaded. Rust (src/app.rs) fills the globals and answers the callbacks.
 import { Button, LineEdit, Palette } from "std-widgets.slint";
-import { Theme, MutedText, InvalidText, ColorButton, Card } from "widgets.slint";
+import { ModalFocus, Theme, MutedText, InvalidText, ColorButton, Card } from "widgets.slint";
 import { LoadSave, LoadSavePage, Help } from "load_save.slint";
 import { Filters, FiltersPage } from "filters.slint";
 import { Target, TargetPage, Dialog } from "target.slint";
@@ -19,7 +19,8 @@ export { SurgeryItem, PathItem, TargetCardItem, ResultTableItem, TreeCardItem, T
 export { SaveChoiceItem, DropItem } from "widgets.slint";
 export { PalRowItem } from "load_save.slint";
 export { TreeRowItem, ContainerItem, PalCheckItem } from "filters.slint";
-export { PresetItem } from "target.slint";
+export { PresetItem, PresetPassive } from "target.slint";
+import { PresetsOverlay } from "presets.slint";
 
 export global Nav {
     in property <bool> show-other-tabs;
@@ -188,73 +189,84 @@ export component MainWindow inherits Window {
     if About.visible && !About.licenses-visible: AboutOverlay { }
     if About.licenses-visible: LicensesOverlay { }
     if PassiveSearch.visible: PassiveSearchOverlay { }
+    if Target.presets-open: PresetsOverlay { }
 
     if Dialog.visible: Rectangle {
         background: #000a;
         TouchArea { }
-        Card {
-            width: min(460px, parent.width - 40px);
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            height: dialog-box.preferred-height;
-            dialog-box := VerticalLayout {
-                padding: 20px;
-                spacing: 10px;
-                Text {
-                    text: Dialog.title;
-                    font-size: 18px;
-                    font-weight: 600;
-                    wrap: word-wrap;
-                }
-                if Dialog.asking-name: VerticalLayout {
-                    spacing: 8px;
-                    Text { text: "Name"; }
-                    LineEdit {
-                        text: Dialog.name-text;
-                        accessible-label: "Name";
-                        edited(text) => { Dialog.name-edited(text); }
-                        accepted(text) => {
-                            if Dialog.can-save { Dialog.save(); }
-                        }
-                    }
-                    if Dialog.name-error != "": InvalidText { text: Dialog.name-error; }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        alignment: end;
-                        Button {
-                            text: "Save";
-                            primary: true;
-                            enabled: Dialog.can-save;
-                            min-width: 96px;
-                            clicked => { Dialog.save(); }
-                        }
-                        Button {
-                            text: "Cancel";
-                            min-width: 96px;
-                            clicked => { Dialog.cancel(); }
-                        }
-                    }
-                }
-                if !Dialog.asking-name: VerticalLayout {
-                    spacing: 16px;
+        ModalFocus {
+            // The name box takes the focus itself.
+            init => { if !Dialog.asking-name { self.take-focus(); } }
+            escaped => { Dialog.cancel(); }
+            Card {
+                width: min(460px, parent.width - 40px);
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                height: dialog-box.preferred-height;
+                dialog-box := VerticalLayout {
+                    padding: 20px;
+                    spacing: 10px;
                     Text {
-                        text: Dialog.message;
+                        text: Dialog.title;
+                        font-size: 18px;
+                        font-weight: 600;
                         wrap: word-wrap;
                     }
-                    HorizontalLayout {
+                    if Dialog.asking-name: VerticalLayout {
                         spacing: 8px;
-                        alignment: end;
-                        ColorButton {
-                            text: Dialog.confirm-label;
-                            fill: Theme.blocked;
-                            hover-color: Theme.blocked-hover;
-                            pressed-color: Theme.blocked-pressed;
-                            clicked => { Dialog.confirm(); }
+                        Text { text: "Name"; }
+                        LineEdit {
+                            text: Dialog.name-text;
+                            accessible-label: "Name";
+                            // Typing replaces the old name when renaming.
+                            init => {
+                                self.focus();
+                                self.select-all();
+                            }
+                            edited(text) => { Dialog.name-edited(text); }
+                            accepted(text) => {
+                                if Dialog.can-save { Dialog.save(); }
+                            }
                         }
-                        Button {
-                            text: "Cancel";
-                            min-width: 96px;
-                            clicked => { Dialog.cancel(); }
+                        if Dialog.name-error != "": InvalidText { text: Dialog.name-error; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: end;
+                            Button {
+                                text: "Save";
+                                primary: true;
+                                enabled: Dialog.can-save;
+                                min-width: 96px;
+                                clicked => { Dialog.save(); }
+                            }
+                            Button {
+                                text: "Cancel";
+                                min-width: 96px;
+                                clicked => { Dialog.cancel(); }
+                            }
+                        }
+                    }
+                    if !Dialog.asking-name: VerticalLayout {
+                        spacing: 16px;
+                        Text {
+                            text: Dialog.message;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: end;
+                            ColorButton {
+                                text: Dialog.confirm-label;
+                                fill: Theme.blocked;
+                                hover-color: Theme.blocked-hover;
+                                pressed-color: Theme.blocked-pressed;
+                                clicked => { Dialog.confirm(); }
+                            }
+                            Button {
+                                text: "Cancel";
+                                min-width: 96px;
+                                clicked => { Dialog.cancel(); }
+                            }
                         }
                     }
                 }

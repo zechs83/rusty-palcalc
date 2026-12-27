@@ -114,28 +114,34 @@ impl Screen {
 
     pub fn type_text(&self, text: &str) {
         for ch in text.chars() {
-            let text: SharedString = ch.to_string().into();
-            self.send(WindowEvent::KeyPressed { text: text.clone() });
-            self.send(WindowEvent::KeyReleased { text });
+            self.press(ch.to_string().into());
         }
     }
 
-    pub fn press_enter(&self) {
-        let text: SharedString = slint::platform::Key::Return.into();
+    fn press(&self, text: SharedString) {
         self.send(WindowEvent::KeyPressed { text: text.clone() });
         self.send(WindowEvent::KeyReleased { text });
+    }
+
+    pub fn press_enter(&self) {
+        self.press(slint::platform::Key::Return.into());
     }
 
     pub fn press_backspace(&self) {
-        let text: SharedString = slint::platform::Key::Backspace.into();
-        self.send(WindowEvent::KeyPressed { text: text.clone() });
-        self.send(WindowEvent::KeyReleased { text });
+        self.press(slint::platform::Key::Backspace.into());
+    }
+
+    /// Moves the keyboard to the next control.
+    pub fn press_tab(&self) {
+        self.press(slint::platform::Key::Tab.into());
+    }
+
+    pub fn press_end(&self) {
+        self.press(slint::platform::Key::End.into());
     }
 
     pub fn press_escape(&self) {
-        let text: SharedString = slint::platform::Key::Escape.into();
-        self.send(WindowEvent::KeyPressed { text: text.clone() });
-        self.send(WindowEvent::KeyReleased { text });
+        self.press(slint::platform::Key::Escape.into());
     }
 
     /// Draws the window as it is now into a PNG file.

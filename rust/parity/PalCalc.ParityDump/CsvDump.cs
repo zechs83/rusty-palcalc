@@ -146,8 +146,7 @@ static class CsvDump
             Attacks: pal.AvailableActiveSkills(db).Select(AttackName).ToList()
         )).ToList();
 
-        // CSVExporter.Export. The original throws when no Pal has a passive (or an attack);
-        // like the Rust side, this keeps one column then.
+        // CSVExporter.Export. One column stays when no Pal has a passive (or an attack).
         var maxPassives = Math.Max(1, rows.Select(r => r.Passives.Count).DefaultIfEmpty(0).Max());
         var maxAttacks = Math.Max(1, rows.Select(r => r.Attacks.Count).DefaultIfEmpty(0).Max());
         var separator = CultureInfo.CurrentUICulture.TextInfo.ListSeparator.Trim();

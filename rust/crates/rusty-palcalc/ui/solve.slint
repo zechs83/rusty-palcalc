@@ -67,20 +67,22 @@ export global Solve {
     in property <int> selected;
     in property <string> path-text;
     in property <[PathItem]> paths;
-    in property <string> breeding;
-    in property <string> wild;
-    in property <string> solver-steps;
-    in property <string> threads;
-    in property <string> days;
-    in property <string> input-passives;
-    in property <string> bred-passives;
+    // The boxes below are in-out, bound both ways (<=>): typing in a box drops a one-way
+    // binding, and Reset All Settings would then leave the typed text there.
+    in-out property <string> breeding;
+    in-out property <string> wild;
+    in-out property <string> solver-steps;
+    in-out property <string> threads;
+    in-out property <string> days;
+    in-out property <string> input-passives;
+    in-out property <string> bred-passives;
     in property <bool> cakes;
     in property <bool> avoid-philanthropist;
     in property <bool> reversers;
     in property <bool> skip-surgery;
-    in property <string> gold;
+    in-out property <string> gold;
     in property <string> surgery-help;
-    in property <string> surgery-query;
+    in-out property <string> surgery-query;
     in property <string> surgery-status;
     in property <[SurgeryItem]> surgery;
     in-out property <bool> surgery-open: true;
@@ -109,7 +111,7 @@ component NumberBox inherits VerticalLayout {
     in property <string> label;
     in property <string> hint;
     in property <string> help;
-    in property <string> value;
+    in-out property <string> value;
     in property <int> which;
     spacing: 4px;
     horizontal-stretch: 1;
@@ -117,7 +119,7 @@ component NumberBox inherits VerticalLayout {
     Text { text: root.label; }
     LineEdit {
         enabled: Solve.can-edit;
-        text: root.value;
+        text <=> root.value;
         accessible-label: root.label;
         edited(text) => { Solve.box-edited(root.which, text); }
         Tooltip { text: @markdown("\{root.help}"); }
@@ -191,15 +193,15 @@ export component SolvePage inherits Rectangle {
                     spacing-horizontal: 12px;
                     spacing-vertical: 12px;
                     Row {
-                        NumberBox { label: "Max Breeding Steps"; hint: "1 to 20. Default 10."; help: SolveHelp.steps; value: Solve.breeding; which: 0; }
-                        NumberBox { label: "Max Wild Pals"; hint: "0 to 15. Default 1."; help: SolveHelp.wild; value: Solve.wild; which: 1; }
-                        NumberBox { label: "Max Solver Steps"; hint: "1 to 99. Default 20."; help: SolveHelp.solver-steps; value: Solve.solver-steps; which: 2; }
-                        NumberBox { label: "Max CPUs"; hint: "0 = all CPU cores."; help: SolveHelp.cpus; value: Solve.threads; which: 3; }
+                        NumberBox { label: "Max Breeding Steps"; hint: "1 to 20. Default 10."; help: SolveHelp.steps; value <=> Solve.breeding; which: 0; }
+                        NumberBox { label: "Max Wild Pals"; hint: "0 to 15. Default 1."; help: SolveHelp.wild; value <=> Solve.wild; which: 1; }
+                        NumberBox { label: "Max Solver Steps"; hint: "1 to 99. Default 20."; help: SolveHelp.solver-steps; value <=> Solve.solver-steps; which: 2; }
+                        NumberBox { label: "Max CPUs"; hint: "0 = all CPU cores."; help: SolveHelp.cpus; value <=> Solve.threads; which: 3; }
                     }
                     Row {
-                        NumberBox { label: "Max Input Irrelevant Passives"; hint: "0 to 4. Default 3."; help: SolveHelp.input-passives; value: Solve.input-passives; which: 5; }
-                        NumberBox { label: "Max Bred Irrelevant Passives"; hint: "0 to 4. Default 1."; help: SolveHelp.bred-passives; value: Solve.bred-passives; which: 6; }
-                        NumberBox { label: "Max days"; hint: "Blank keeps every path. Or 1 to 60."; help: "Leave blank to keep every path. A number drops any path slower than that many days."; value: Solve.days; which: 4; }
+                        NumberBox { label: "Max Input Irrelevant Passives"; hint: "0 to 4. Default 3."; help: SolveHelp.input-passives; value <=> Solve.input-passives; which: 5; }
+                        NumberBox { label: "Max Bred Irrelevant Passives"; hint: "0 to 4. Default 1."; help: SolveHelp.bred-passives; value <=> Solve.bred-passives; which: 6; }
+                        NumberBox { label: "Max days"; hint: "Blank keeps every path. Or 1 to 60."; help: "Leave blank to keep every path. A number drops any path slower than that many days."; value <=> Solve.days; which: 4; }
                         VerticalLayout {
                             spacing: 4px;
                             alignment: start;
@@ -256,7 +258,7 @@ export component SolvePage inherits Rectangle {
                                 Text { text: "Max Gold Cost"; }
                                 LineEdit {
                                     enabled: Solve.can-edit;
-                                    text: Solve.gold;
+                                    text <=> Solve.gold;
                                     accessible-label: "Max Gold Cost";
                                     edited(text) => { Solve.gold-edited(text); }
                                     Tooltip { text: @markdown("\{SolveHelp.gold}"); }
@@ -266,7 +268,7 @@ export component SolvePage inherits Rectangle {
                         Text { text: "Allowed Surgery Passives"; font-weight: 600; }
                         LineEdit {
                             enabled: Solve.can-edit;
-                            text: Solve.surgery-query;
+                            text <=> Solve.surgery-query;
                             placeholder-text: "Search surgery passives";
                             accessible-label: "Search surgery passives";
                             edited(text) => { Solve.surgery-query-edited(text); }
