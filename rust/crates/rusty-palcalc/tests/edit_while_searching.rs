@@ -7,7 +7,7 @@ mod common;
 
 use std::path::PathBuf;
 
-use palcalc_app::dashboard::{EMPTY_TITLE, ENDED_EMPTY, SEARCH_STOPPED_DELETED};
+use palcalc_app::dashboard::{EMPTY_TITLE, Ended, SEARCH_STOPPED_DELETED};
 use palcalc_app::solve::{CANCELED_OUTCOME, EDITED_TARGET_NOTE, EMPTY_OUTCOME, RUNNING_NOTE};
 use palcalc_app::target::Catalogs;
 use palcalc_data::GameData;
@@ -19,7 +19,7 @@ use slint::{ComponentHandle, Model};
 fn paths(app: &App) -> (Vec<String>, Vec<String>) {
     let d = app.ui.global::<Dashboard>();
     (
-        d.get_results().iter().map(|r| format!("{r:?}")).collect(),
+        common::results(app),
         d.get_tree_cards()
             .iter()
             .map(|c| format!("{} {:?} {:?}", c.title, (c.x, c.y), c.checked))
@@ -59,10 +59,7 @@ fn edit_while_searching() {
     app.ui.global::<Nav>().invoke_select_tab(4);
     screen.advance(100);
     let catalogs = Catalogs::new(GameData::embedded());
-    let species = |name: &str| {
-        let at = catalogs.species.iter().position(|s| s.name == name);
-        at.expect(name) as i32
-    };
+    let species = |name: &str| common::species(&catalogs, name);
     let target = app.ui.global::<Target>();
     let solve = app.ui.global::<Solve>();
     let dash = app.ui.global::<Dashboard>();
@@ -199,7 +196,7 @@ fn edit_while_searching() {
     assert_eq!(solve.get_outcome(), EMPTY_OUTCOME);
     // The card in place of the tree says so too, until another card or search.
     assert!(solve.get_no_path());
-    assert_eq!(dash.get_empty_title(), ENDED_EMPTY);
+    assert_eq!(dash.get_empty_title(), Ended::NoPath.label());
     assert_eq!(dash.get_empty_message(), EMPTY_OUTCOME);
     dash.invoke_select_card(1);
     assert!(!solve.get_no_path());

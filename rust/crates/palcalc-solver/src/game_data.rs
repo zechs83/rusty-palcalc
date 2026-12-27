@@ -12,6 +12,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 use serde::Deserialize;
 
 use crate::effort::{EggSize, GenderOdds};
+use crate::fast_hash;
 use crate::mechanics::{Mechanics, MechanicsData};
 use crate::protocol::Gender;
 
@@ -33,7 +34,7 @@ pub struct GameData {
     pub min_breeding_steps: Vec<Vec<i32>>,
     /// Breeding rows by parent pair, built on load (C# `PalBreedingDB.BreedingByParent`).
     #[serde(skip)]
-    by_parents: HashMap<(u32, u32), Vec<usize>>,
+    by_parents: fast_hash::HashMap<(u32, u32), Vec<usize>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -152,7 +153,7 @@ impl GameData {
             attacks,
             breeding,
             min_breeding_steps,
-            by_parents: HashMap::new(),
+            by_parents: fast_hash::HashMap::default(),
         }
         .finish()
     }

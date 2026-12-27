@@ -40,10 +40,9 @@ use palcalc_app::breedable_tool;
 use palcalc_app::combos_tool;
 use palcalc_app::csv_export;
 use palcalc_app::dashboard::{
-    CLOSE_CONFIRM, CLOSE_TITLE, EMPTY_MESSAGE, EMPTY_TITLE, ENDED_CANCELED, ENDED_EMPTY,
-    ENDED_ERROR, RESET_CONFIRM, RESET_MESSAGE, RESET_TITLE, SEARCH_STOPPED_DELETED, SEARCHING,
-    TargetPalCard, TargetPals, WAITING_CARD, apply_card, card_view, close_message, edited_since,
-    reset_all_settings,
+    CLOSE_CONFIRM, CLOSE_TITLE, EMPTY_MESSAGE, EMPTY_TITLE, Ended, RESET_CONFIRM, RESET_MESSAGE,
+    RESET_TITLE, SEARCH_STOPPED_DELETED, SEARCHING, TargetPalCard, TargetPals, WAITING_CARD,
+    apply_card, card_view, close_message, edited_since, reset_all_settings, species_name,
 };
 use palcalc_app::files::{DateTime, Store};
 use palcalc_app::filters::{
@@ -73,9 +72,9 @@ use palcalc_app::search::{
     check_settings, game_settings_message, grids, processor_count, read_limits, search_settings,
 };
 use palcalc_app::solve::{
-    self, CANCELED_OUTCOME, EDITED_TARGET_NOTE, EMPTY_OUTCOME, MAX_SHOWN_PATHS, QUEUED_NOTE,
-    RUNNING_NOTE, SELECT_A_PATH, SolveInputs, error_outcome, format_elapsed, found_outcome,
-    owned_hint, progress_text, search_target, surgery_bulk, waiting_note,
+    self, CANCELED_OUTCOME, EDITED_TARGET_NOTE, EMPTY_OUTCOME, MAX_SHOWN_PATHS, ProgressText,
+    QUEUED_NOTE, RUNNING_NOTE, SELECT_A_PATH, SolveInputs, error_outcome, format_elapsed,
+    found_outcome, owned_hint, progress_text, search_target, surgery_bulk, waiting_note,
 };
 use palcalc_app::target::{
     ATTACK_HELP, Availability, Catalogs, PASSIVE_HELP, SkillAvailability, SpeciesOption,
@@ -99,9 +98,9 @@ use crate::{
     About, AboutLineItem, AboutPartItem, AboutTranslationItem, BreedableCardItem, ComboCardItem,
     ComboParentItem, ContainerItem, Crash, Dashboard, Dialog, DropItem, Filters, HelpMenu,
     LicenseItem, LoadSave, MainWindow, Nav, PalCheckItem, PalRowItem, PassiveSearch,
-    PassiveSearchRow, PathItem, PlayerFilesItem, PresetItem, PresetPassive, QueueItem,
-    ResultTableItem, SaveChoiceItem, Solve, SurgeryItem, Target, TargetCardItem, ToolGroupItem,
-    ToolPalItem, Tools, TreeCardItem, TreePairItem, TreePassiveItem, TreeRowItem,
+    PassiveSearchRow, PathItem, PlayerFilesItem, PresetItem, PresetPassive, ResultTableItem,
+    SaveChoiceItem, Solve, SurgeryItem, Target, TargetCardItem, ToolGroupItem, ToolPalItem, Tools,
+    TreeCardItem, TreePairItem, TreePassiveItem, TreeRowItem,
 };
 
 /// One fade of the results highlight. The same time as `GlowBorder` in `ui/widgets.slint`.
@@ -357,9 +356,7 @@ struct CardSession {
     rows: Vec<ResultRow>,
     selected: i32,
     outcome: String,
-    outcome_error: bool,
-    /// For the card in the list, when the search ended without paths. Otherwise empty.
-    ended: &'static str,
+    ended: Ended,
     status: String,
     elapsed: String,
     /// Where the progress bar stopped, 0 to 100.
@@ -372,24 +369,28 @@ struct CardSession {
     grids: Grids,
 }
 
-/// The search now running. Its results go to the card that started it
-/// (`TargetPals::running_id`), whichever card is on screen by then.
+impl CardSession {
+    fn failed(detail: &str) -> CardSession {
+        CardSession {
+            outcome: error_outcome(detail),
+            ended: Ended::Error,
+            status: "Stopped because of an error.".into(),
+            ..CardSession::default()
+        }
+    }
+}
+
+/// The search now running. Its results go to its card, whichever one is on screen by then.
 struct RunningSearch {
     run_id: u64,
     control: Arc<AtomicI32>,
     started: Instant,
     paused: bool,
-    /// The Pal it's looking for, to name it while another card is on screen.
-    pal_name: String,
-    /// Its card as it was then, to tell when the target changed since.
+    /// Its card as it was when Run (or Add to Queue) was pressed.
     card: TargetPalCard,
-    /// Save, target, and settings from the moment Run (or Add to Queue) was pressed.
-    captured: SolveStamp,
-    status: String,
-    step_detail: String,
-    show_step: bool,
-    overall: f32,
-    step: f32,
+    /// The settings from the same moment.
+    settings: SettingsStamp,
+    progress: ProgressText,
     elapsed: String,
 }
 
@@ -403,14 +404,12 @@ struct QueuedSearch {
     /// Places in the save's Pal list. (Another save can't be loaded meanwhile.)
     pals: Vec<usize>,
     grids: Grids,
-    captured: SolveStamp,
+    stamp: SettingsStamp,
 }
 
-/// What Run captured, so a later edit can say the search is still using the old ones.
+/// Every setting a search uses, to tell when one changed since.
 #[derive(Clone, PartialEq)]
-struct SolveStamp {
-    save_summary: String,
-    target_summary: String,
+struct SettingsStamp {
     solver: SolverBoxes,
     surgery: SurgeryChoices,
     game: GameSettingsBoxes,
@@ -446,7 +445,7 @@ struct Inner {
     surgery_model: Rc<VecModel<SurgeryItem>>,
     path_model: Rc<VecModel<PathItem>>,
     card_model: Rc<VecModel<TargetCardItem>>,
-    queue_model: Rc<VecModel<QueueItem>>,
+    queue_model: Rc<VecModel<SharedString>>,
     result_model: Rc<VecModel<ResultTableItem>>,
     tree_card_model: Rc<VecModel<TreeCardItem>>,
     /// Ticks the run clock while a search is going.
@@ -457,7 +456,17 @@ struct Inner {
     glow_timer: Timer,
 }
 
-/// The name or yes/no box over the Target tab.
+/// What a yes/no box does after yes.
+#[derive(Clone, Copy, Debug)]
+enum ConfirmAction {
+    OverwritePreset(usize),
+    DeletePreset(usize),
+    ResetSettings,
+    /// Close the program, with searches left.
+    Close,
+}
+
+/// The name or yes/no box over the window.
 #[derive(Clone, Debug, Default)]
 enum TargetDialog {
     #[default]
@@ -471,11 +480,7 @@ enum TargetDialog {
         title: String,
         message: String,
         label: String,
-        overwrite: Option<usize>,
-        delete: Option<usize>,
-        reset: bool,
-        /// Close the program, with searches left.
-        close: bool,
+        action: ConfirmAction,
     },
 }
 
@@ -1183,11 +1188,10 @@ impl Inner {
                 outcome = format!("{outcome} {OLDER_SAVE_NOTE}");
             }
             let session = CardSession {
-                ended: "",
+                ended: Ended::Fine,
                 selected: saved.selected.clamp(0, i32::try_from(last).unwrap_or(0)),
                 rows,
                 outcome,
-                outcome_error: false,
                 status: saved.status.clone(),
                 elapsed: saved.elapsed.clone(),
                 overall: 100.0,
@@ -1920,10 +1924,7 @@ impl Inner {
                 preset.name
             ),
             label: "Overwrite".into(),
-            overwrite: Some(i),
-            delete: None,
-            reset: false,
-            close: false,
+            action: ConfirmAction::OverwritePreset(i),
         };
         drop(s);
         self.push_target();
@@ -1941,10 +1942,7 @@ impl Inner {
             title: "Delete Preset".into(),
             message: format!("Delete the preset '{}'?", preset.name),
             label: "Delete".into(),
-            overwrite: None,
-            delete: Some(i),
-            reset: false,
-            close: false,
+            action: ConfirmAction::DeletePreset(i),
         };
         drop(s);
         self.push_target();
@@ -1987,60 +1985,61 @@ impl Inner {
             }
             s.dialog = TargetDialog::None;
         }
-        self.save_presets();
-        self.push_presets();
-        self.push_target();
+        self.presets_changed();
     }
 
     fn dialog_confirm(self: &Rc<Self>) {
-        {
+        let action = {
             let mut s = self.state.borrow_mut();
-            let TargetDialog::Confirm {
-                overwrite,
-                delete,
-                reset,
-                close,
-                ..
-            } = s.dialog.clone()
-            else {
+            let TargetDialog::Confirm { action, .. } = s.dialog else {
                 return;
             };
-            if close {
-                s.dialog = TargetDialog::None;
-                s.waiting.clear();
-                self.stop_search(&mut s);
-                drop(s);
-                self.push_target();
-                self.push();
-                if let Err(error) = self.ui().hide() {
-                    log::error!("The window didn't close: {error}");
-                }
-                return;
-            }
-            if reset {
-                s.dialog = TargetDialog::None;
-                drop(s);
-                self.apply_reset();
-                return;
-            }
-            if let Some(i) = overwrite {
+            s.dialog = TargetDialog::None;
+            action
+        };
+        match action {
+            ConfirmAction::OverwritePreset(i) => {
+                let mut s = self.state.borrow_mut();
                 let required = s.target.required_passives(&self.catalogs);
                 let optional = s.target.optional_passives(&self.catalogs);
                 if let Some(preset) = s.remembered.presets.get_mut(i) {
                     preset.required = required;
                     preset.optional = optional;
                 }
+                drop(s);
+                self.presets_changed();
             }
-            if let Some(i) = delete
-                && i < s.remembered.presets.len()
-            {
-                s.remembered.presets.remove(i);
+            ConfirmAction::DeletePreset(i) => {
+                let mut s = self.state.borrow_mut();
+                if i < s.remembered.presets.len() {
+                    s.remembered.presets.remove(i);
+                }
+                drop(s);
+                self.presets_changed();
             }
-            s.dialog = TargetDialog::None;
+            ConfirmAction::ResetSettings => self.apply_reset(),
+            ConfirmAction::Close => self.close_window(),
         }
+    }
+
+    fn presets_changed(self: &Rc<Self>) {
         self.save_presets();
         self.push_presets();
         self.push_target();
+    }
+
+    /// Closes the program without asking. Its searches stop.
+    fn close_window(self: &Rc<Self>) {
+        {
+            let mut s = self.state.borrow_mut();
+            s.waiting.clear();
+            self.stop_search(&mut s);
+        }
+        self.push_target();
+        self.push();
+        if let Err(error) = self.ui().hide() {
+            log::error!("The window didn't close: {error}");
+        }
     }
 
     fn dialog_cancel(self: &Rc<Self>) {
@@ -2087,9 +2086,25 @@ impl Inner {
         s.tree_needs_fit = true;
     }
 
+    /// The card on screen is the one with this id.
+    fn is_open(s: &State, card: &str) -> bool {
+        s.target_pals.selected_card().is_some_and(|c| c.id == card)
+    }
+
     /// A search is running, and the card it's for is the one on screen.
     fn search_is_on_screen(s: &State) -> bool {
-        s.running.is_some() && !s.target_pals.search_is_for_another_target()
+        s.running
+            .as_ref()
+            .is_some_and(|r| Self::is_open(s, &r.card.id))
+    }
+
+    /// Keeps a card's results, and shows them if it's the open one. Another card's screen
+    /// stays exactly as it is.
+    fn store_session(s: &mut State, card: String, session: CardSession) {
+        if Self::is_open(s, &card) {
+            Self::show_session(s, session.clone());
+        }
+        s.sessions.insert(card, session);
     }
 
     fn remember_visible_session(s: &mut State) {
@@ -2171,7 +2186,9 @@ impl Inner {
         {
             let mut s = self.state.borrow_mut();
             Self::remember_visible_session(&mut s);
-            let id = s.target_pals.cards.get(index).map(|c| c.id.clone());
+            let Some(id) = s.target_pals.cards.get(index).map(|c| c.id.clone()) else {
+                return;
+            };
             let result = {
                 let State {
                     target_pals,
@@ -2180,15 +2197,14 @@ impl Inner {
                 } = &mut *s;
                 target_pals.delete(index, target, &self.catalogs)
             };
-            if let Some(id) = id {
-                s.sessions.remove(&id);
-                if s.paths.cards.remove(&id).is_some() {
-                    Self::save_paths_now(&mut s);
-                }
-                s.waiting.retain(|q| q.card.id != id);
+            s.sessions.remove(&id);
+            if s.paths.cards.remove(&id).is_some() {
+                Self::save_paths_now(&mut s);
             }
+            s.waiting.retain(|q| q.card.id != id);
             // Its search has nowhere to put its paths any more.
-            if result.stop_search {
+            let searched = s.running.as_ref().is_some_and(|r| r.card.id == id);
+            if searched {
                 self.stop_search(&mut s);
             }
             if result.load_selected {
@@ -2198,7 +2214,7 @@ impl Inner {
             }
             s.open_picker = -1;
             s.picker_query.clear();
-            if result.stop_search {
+            if searched {
                 s.stopped_note = SEARCH_STOPPED_DELETED;
             }
         }
@@ -2229,10 +2245,7 @@ impl Inner {
                 title: CLOSE_TITLE.into(),
                 message: close_message(s.waiting.len()),
                 label: CLOSE_CONFIRM.into(),
-                overwrite: None,
-                delete: None,
-                reset: false,
-                close: true,
+                action: ConfirmAction::Close,
             };
         }
         self.push_target();
@@ -2244,10 +2257,7 @@ impl Inner {
             title: RESET_TITLE.into(),
             message: RESET_MESSAGE.into(),
             label: RESET_CONFIRM.into(),
-            overwrite: None,
-            delete: None,
-            reset: true,
-            close: false,
+            action: ConfirmAction::ResetSettings,
         };
         self.push_target();
     }
@@ -2601,18 +2611,11 @@ impl Inner {
         solve::view(db, &s.remembered, &inputs, &s.surgery_query)
     }
 
-    /// Save, target, and settings, to notice a change after Run.
-    fn solve_stamp(
-        db: &GameData,
-        catalogs: &Catalogs,
-        s: &State,
-        target: &TargetEditor,
-    ) -> SolveStamp {
-        let shown = Self::solve_view(db, catalogs, s, target);
+    /// Every setting a search uses, as it is now. (The save can't change during a search,
+    /// and the target is compared by its card.)
+    fn settings_stamp(s: &State) -> SettingsStamp {
         let filters = &s.remembered.filters;
-        SolveStamp {
-            save_summary: shown.save_summary,
-            target_summary: shown.target_summary,
+        SettingsStamp {
             solver: s.remembered.solver.clone(),
             surgery: s.remembered.surgery.clone(),
             game: s.remembered.game.clone(),
@@ -2729,7 +2732,6 @@ impl Inner {
         if let Some(search) = s.running.take() {
             search.control.store(2, Ordering::Relaxed);
         }
-        s.target_pals.running_id = None;
         self.solve_timer.stop();
     }
 
@@ -2796,7 +2798,7 @@ impl Inner {
             settings: search_settings(&s.remembered, &limits),
             pals: searched_pals(s, target, &self.catalogs, self.db),
             grids: grids(&s.remembered.game),
-            captured: Self::solve_stamp(self.db, &self.catalogs, s, target),
+            stamp: Self::settings_stamp(s),
         })
     }
 
@@ -2804,7 +2806,7 @@ impl Inner {
         let Some(search) = search else {
             return;
         };
-        if Self::is_queued(s, &search.card.id, &search.captured) {
+        if Self::is_queued(s, &search.card, &search.stamp) {
             return;
         }
         match s.waiting.iter_mut().find(|q| q.card.id == search.card.id) {
@@ -2814,13 +2816,13 @@ impl Inner {
     }
 
     /// This very search is already waiting, or running with nothing waiting after it.
-    fn is_queued(s: &State, card: &str, now: &SolveStamp) -> bool {
-        match s.waiting.iter().find(|q| q.card.id == card) {
-            Some(waiting) => waiting.captured == *now,
+    fn is_queued(s: &State, card: &TargetPalCard, settings: &SettingsStamp) -> bool {
+        match s.waiting.iter().find(|q| q.card.id == card.id) {
+            Some(waiting) => waiting.card == *card && waiting.stamp == *settings,
             None => s
                 .running
                 .as_ref()
-                .is_some_and(|r| r.card.id == card && r.captured == *now),
+                .is_some_and(|r| r.card == *card && r.settings == *settings),
         }
     }
 
@@ -2851,29 +2853,31 @@ impl Inner {
     }
 
     /// Starts the next waiting search, if none is running. One the solver refuses is noted
-    /// on its card, and the one after it starts.
-    fn start_next(self: &Rc<Self>) {
+    /// on its card, and the one after it starts. True when there's something new to show;
+    /// the caller does that.
+    fn start_next(self: &Rc<Self>) -> bool {
+        let mut changed = false;
         loop {
             let started = {
                 let mut s = self.state.borrow_mut();
                 if s.running.is_some() {
-                    return;
+                    return changed;
                 }
                 let Some(next) = s.waiting.pop_front() else {
-                    return;
+                    return changed;
                 };
                 let card = next.card.id.clone();
                 let started = self.start_search(&mut s, next);
                 if let Err(error) = &started {
-                    Self::fail_search(&mut s, card, error);
+                    Self::store_session(&mut s, card, CardSession::failed(error));
                 }
                 started
             };
-            self.push();
+            changed = true;
             if let Ok(started) = started {
                 self.start_clock();
                 self.launch(started);
-                return;
+                return true;
             }
         }
     }
@@ -2918,7 +2922,7 @@ impl Inner {
             settings,
             pals,
             grids,
-            captured,
+            stamp,
         } = next;
         let pals: Vec<_> = pals
             .iter()
@@ -2942,7 +2946,6 @@ impl Inner {
             &sources,
             Duration::from_millis(150),
         )?;
-        s.target_pals.search_started(&card.id);
         s.solve_run += 1;
         let run_id = s.solve_run;
         let control = Arc::new(AtomicI32::new(0));
@@ -2951,14 +2954,16 @@ impl Inner {
             control: Arc::clone(&control),
             started: Instant::now(),
             paused: false,
-            pal_name: self.db.pal(target.pal).name.clone(),
             card,
-            captured,
-            status: "Starting the search...".into(),
-            step_detail: String::new(),
-            show_step: false,
-            overall: 0.0,
-            step: 0.0,
+            settings: stamp,
+            progress: ProgressText {
+                status: "Starting the search...".into(),
+                step_detail: String::new(),
+                show_step: false,
+                overall: 0.0,
+                step: 0.0,
+                paused: None,
+            },
             elapsed: format_elapsed(0),
         });
         s.stopped_note = "";
@@ -2974,20 +2979,6 @@ impl Inner {
             run_id,
             control,
         })
-    }
-
-    fn fail_search(s: &mut State, card: String, detail: &str) {
-        let session = CardSession {
-            outcome: error_outcome(detail),
-            outcome_error: true,
-            ended: ENDED_ERROR,
-            status: "Stopped because of an error.".into(),
-            ..CardSession::default()
-        };
-        if s.target_pals.selected_card().is_some_and(|c| c.id == card) {
-            Self::show_session(s, session.clone());
-        }
-        s.sessions.insert(card, session);
     }
 
     fn start_clock(self: &Rc<Self>) {
@@ -3032,11 +3023,7 @@ impl Inner {
             if let Some(paused) = text.paused {
                 search.paused = paused;
             }
-            search.status = text.status;
-            search.step_detail = text.step_detail;
-            search.show_step = text.show_step;
-            search.overall = text.overall;
-            search.step = text.step;
+            search.progress = text;
             search.elapsed = format_elapsed(search.started.elapsed().as_secs());
         }
         // Only the progress changed, so nothing being edited meanwhile is drawn again.
@@ -3063,7 +3050,7 @@ impl Inner {
             }
             search.control.store(i32::from(pause), Ordering::Relaxed);
             search.paused = pause;
-            search.status = if pause {
+            search.progress.status = if pause {
                 "Paused. Resume to keep searching, or cancel to stop."
             } else {
                 "Searching again..."
@@ -3081,9 +3068,9 @@ impl Inner {
             };
             // Cancel is noticed even while paused, so this doesn't have to resume first.
             search.control.store(2, Ordering::Relaxed);
-            search.status = "Canceling the search...".into();
-            search.step_detail.clear();
-            search.show_step = false;
+            search.progress.status = "Canceling the search...".into();
+            search.progress.step_detail.clear();
+            search.progress.show_step = false;
         }
         self.push();
     }
@@ -3116,18 +3103,18 @@ impl Inner {
             }
             let mut session = CardSession {
                 elapsed,
-                overall: search.overall,
+                overall: search.progress.overall,
                 ..CardSession::default()
             };
             match result {
                 Ok(solution) if solution.is_canceled => {
                     session.outcome = CANCELED_OUTCOME.into();
-                    session.ended = ENDED_CANCELED;
+                    session.ended = Ended::Canceled;
                     session.status = "Canceled.".into();
                 }
                 Ok(solution) if solution.paths.is_empty() => {
                     session.outcome = EMPTY_OUTCOME.into();
-                    session.ended = ENDED_EMPTY;
+                    session.ended = Ended::NoPath;
                     session.status = "Finished with no path.".into();
                     session.overall = 100.0;
                 }
@@ -3149,27 +3136,22 @@ impl Inner {
                     session.grids = grids;
                 }
                 Err(error) => {
-                    session.outcome = error_outcome(&error);
-                    session.outcome_error = true;
-                    session.ended = ENDED_ERROR;
-                    session.status = "Stopped because of an error.".into();
+                    session = CardSession {
+                        elapsed: session.elapsed,
+                        overall: session.overall,
+                        ..CardSession::failed(&error)
+                    };
                 }
             }
-            // The results belong to the card that started the search. If another card (or
-            // none) is open now, what's on screen stays exactly as it is.
-            let finished = s.target_pals.search_finished();
-            if let Some(owner) = finished.owner {
-                let card = s.target_pals.cards.iter().find(|c| c.id == owner);
-                if !session.rows.is_empty() && card != Some(&search.card) {
-                    session.outcome = format!("{} {EDITED_TARGET_NOTE}", session.outcome);
-                }
-                Self::store_card_paths(&mut s, &owner, &session);
-                s.sessions.insert(owner, session.clone());
+            // The results belong to the card that started the search.
+            let owner = search.card.id.clone();
+            let card = s.target_pals.cards.iter().find(|c| c.id == owner);
+            if !session.rows.is_empty() && card != Some(&search.card) {
+                session.outcome = format!("{} {EDITED_TARGET_NOTE}", session.outcome);
             }
-            scroll_to_steps = !finished.restore_selected && !session.rows.is_empty();
-            if !finished.restore_selected {
-                Self::show_session(&mut s, session);
-            }
+            scroll_to_steps = Self::is_open(&s, &owner) && !session.rows.is_empty();
+            Self::store_card_paths(&mut s, &owner, &session);
+            Self::store_session(&mut s, owner, session);
             if scroll_to_steps {
                 s.scroll_steps += 1;
                 // Asked again after push, once the path list is on the page.
@@ -3187,7 +3169,9 @@ impl Inner {
             // The steps section is new. Scrolling now still sees the page without it.
             self.scroll_solve_after_layout();
         }
-        self.start_next();
+        if self.start_next() {
+            self.push();
+        }
     }
 
     /// The owned-Pal note for the results on screen. Worked out from them each time, so
@@ -3278,32 +3262,19 @@ impl Inner {
         g.set_settings_help(shown.settings_help.as_str().into());
         g.set_settings_valid(shown.settings_valid);
         g.set_time_assumption(shown.time_assumption.as_str().into());
-        let another = s.target_pals.search_is_for_another_target();
-        let mut now = Self::solve_stamp(self.db, &self.catalogs, &s, &s.target);
-        let open = s.target_pals.selected_card().map(|c| c.id.as_str());
-        let queued = open.is_some_and(|id| Self::is_queued(&s, id, &now));
-        let waiting = s.waiting.iter().find(|q| Some(q.card.id.as_str()) == open);
-        let note = if let Some(waiting) = waiting {
-            if waiting.captured == now {
-                ""
-            } else {
-                QUEUED_NOTE
-            }
-        } else if let Some(search) = &s.running {
-            if another {
-                // The target on screen isn't the one being searched for. The save's line
-                // counts the Pals that target can use, and the save itself can't change.
-                now.target_summary
-                    .clone_from(&search.captured.target_summary);
-                now.save_summary.clone_from(&search.captured.save_summary);
-            }
-            if search.captured == now {
-                ""
-            } else {
-                RUNNING_NOTE
-            }
+        let now = Self::settings_stamp(&s);
+        let open = s.target_pals.selected_card();
+        let queued = open.is_some_and(|card| Self::is_queued(&s, card, &now));
+        let waiting = open.and_then(|card| s.waiting.iter().find(|q| q.card.id == card.id));
+        // The target on screen isn't the one being searched for.
+        let another = s.running.is_some() && !Self::search_is_on_screen(&s);
+        let note = if waiting.is_some() {
+            if queued { "" } else { QUEUED_NOTE }
         } else {
-            ""
+            match &s.running {
+                Some(r) if r.settings != now || (!another && open != Some(&r.card)) => RUNNING_NOTE,
+                _ => "",
+            }
         };
         g.set_has_running_note(!note.is_empty());
         g.set_running_note(note.into());
@@ -3316,19 +3287,24 @@ impl Inner {
         g.set_show_resume(paused);
         g.set_show_cancel(s.running.is_some());
         if let Some(search) = &s.running {
+            let progress = &search.progress;
             g.set_show_progress(true);
             g.set_status(
                 if another {
-                    format!("{}: {}", search.pal_name, search.status)
+                    format!(
+                        "{}: {}",
+                        species_name(self.db, &search.card),
+                        progress.status
+                    )
                 } else {
-                    search.status.clone()
+                    progress.status.clone()
                 }
                 .into(),
             );
-            g.set_step_detail(search.step_detail.as_str().into());
-            g.set_show_step(search.show_step);
-            g.set_overall(search.overall);
-            g.set_step_progress(search.step);
+            g.set_step_detail(progress.step_detail.as_str().into());
+            g.set_show_step(progress.show_step);
+            g.set_overall(progress.overall);
+            g.set_step_progress(progress.step);
             g.set_elapsed(search.elapsed.as_str().into());
         } else {
             let stopped = !s.stopped_note.is_empty();
@@ -3346,12 +3322,12 @@ impl Inner {
             g.set_elapsed(elapsed.into());
         }
         g.set_has_outcome(!s.shown.outcome.is_empty());
-        g.set_outcome_is_error(s.shown.outcome_error);
-        let no_path = s.shown.ended == ENDED_EMPTY;
+        g.set_outcome_is_error(s.shown.ended == Ended::Error);
+        let no_path = s.shown.ended == Ended::NoPath;
         g.set_no_path(no_path);
         // The card in place of the tree says it too, and what to try.
         let (title, message) = if no_path {
-            (ENDED_EMPTY, EMPTY_OUTCOME)
+            (Ended::NoPath.label(), EMPTY_OUTCOME)
         } else {
             (EMPTY_TITLE, EMPTY_MESSAGE)
         };
@@ -3515,21 +3491,23 @@ impl Inner {
         self.push_dashboard();
     }
 
-    /// What a card in the list says about its search: running, waiting, or ended without
-    /// paths.
-    fn card_search(s: &State, index: usize) -> String {
-        let card = &s.target_pals.cards[index];
+    /// What a card in the list says about its search (running, waiting, or ended without
+    /// paths), and whether it found no path.
+    fn card_search(s: &State, card: &TargetPalCard) -> (String, bool) {
         if let Some(search) = s.running.as_ref().filter(|r| r.card.id == card.id) {
-            return edited_since(SEARCHING, search.card != *card);
+            return (edited_since(SEARCHING, search.card != *card), false);
         }
         if let Some(waiting) = s.waiting.iter().find(|q| q.card.id == card.id) {
-            return edited_since(WAITING_CARD, waiting.card != *card);
+            return (edited_since(WAITING_CARD, waiting.card != *card), false);
         }
-        if s.target_pals.selected == Some(index) {
-            s.shown.ended.into()
+        let ended = if Self::is_open(s, &card.id) {
+            s.shown.ended
         } else {
-            s.sessions.get(&card.id).map_or("", |x| x.ended).into()
-        }
+            s.sessions
+                .get(&card.id)
+                .map_or(Ended::Fine, |session| session.ended)
+        };
+        (ended.label().into(), ended == Ended::NoPath)
     }
 
     /// The Breeding Dashboard workspace. Doesn't call [`Self::push`].
@@ -3556,7 +3534,7 @@ impl Inner {
             .map(|(i, card)| {
                 let view = card_view(self.db, card, s.target_pals.selected == Some(i));
                 let image = portrait(&card.species_internal);
-                let search = Self::card_search(&s, i);
+                let (search, no_path) = Self::card_search(&s, card);
                 TargetCardItem {
                     index: i as i32,
                     species: view.species_name.into(),
@@ -3565,7 +3543,7 @@ impl Inner {
                     has_portrait: card.pal.is_some(),
                     portrait: image,
                     selected: view.selected,
-                    no_path: search == ENDED_EMPTY,
+                    no_path,
                     search: search.into(),
                 }
             })
@@ -3573,7 +3551,7 @@ impl Inner {
         d.set_queue_running(
             s.running
                 .as_ref()
-                .map(|r| r.pal_name.as_str())
+                .map(|r| species_name(self.db, &r.card))
                 .unwrap_or_default()
                 .into(),
         );
@@ -3583,17 +3561,10 @@ impl Inner {
                 && s.target_pals.cards.iter().any(|c| c.pal.is_some())
                 && check_settings(&s.remembered, solve::cores()).is_ok(),
         );
-        let last = s.waiting.len().saturating_sub(1);
-        let queue: Vec<QueueItem> = s
+        let queue: Vec<SharedString> = s
             .waiting
             .iter()
-            .enumerate()
-            .map(|(i, q)| QueueItem {
-                index: i as i32,
-                species: self.db.pal(q.target.pal).name.as_str().into(),
-                can_up: i > 0,
-                can_down: i < last,
-            })
+            .map(|q| species_name(self.db, &q.card).into())
             .collect();
         let result_items: Vec<ResultTableItem> = s
             .shown

@@ -24,10 +24,29 @@ pub const SEARCH_STOPPED_DELETED: &str = "Search stopped because its Target Pal 
 /// What a card says while its search runs or waits.
 pub const SEARCHING: &str = "Searching";
 pub const WAITING_CARD: &str = "Waiting";
-/// What a card says when its last search ended without paths.
-pub const ENDED_CANCELED: &str = "Canceled";
-pub const ENDED_EMPTY: &str = "No path found";
-pub const ENDED_ERROR: &str = "Stopped by an error";
+
+/// How a card's last search ended.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Ended {
+    /// With paths, or there was no search yet.
+    #[default]
+    Fine,
+    Canceled,
+    NoPath,
+    Error,
+}
+
+impl Ended {
+    /// What the card says about it. Empty when there's nothing to point out.
+    pub fn label(self) -> &'static str {
+        match self {
+            Ended::Fine => "",
+            Ended::Canceled => "Canceled",
+            Ended::NoPath => "No path found",
+            Ended::Error => "Stopped by an error",
+        }
+    }
+}
 
 pub const CLOSE_TITLE: &str = "Close Rusty PalCalc?";
 pub const CLOSE_CONFIRM: &str = "Close";
@@ -86,8 +105,6 @@ pub struct TargetPals {
     pub cards: Vec<TargetPalCard>,
     /// Index of the open card, or none (launch, after New, or an empty list).
     pub selected: Option<usize>,
-    /// The card that owns the search now running, if any.
-    pub running_id: Option<String>,
     next_id: u64,
 }
 
@@ -96,7 +113,6 @@ impl Default for TargetPals {
         TargetPals {
             cards: Vec::new(),
             selected: None,
-            running_id: None,
             next_id: 1,
         }
     }
@@ -133,10 +149,6 @@ impl TargetPals {
 
     pub fn selected_card(&self) -> Option<&TargetPalCard> {
         self.selected.and_then(|i| self.cards.get(i))
-    }
-
-    fn selected_id(&self) -> Option<&str> {
-        self.selected_card().map(|c| c.id.as_str())
     }
 
     fn new_id(&mut self) -> String {
@@ -215,7 +227,7 @@ impl TargetPals {
         true
     }
 
-    /// C# `Delete`. `stop_search` is true when this card owned the running search.
+    /// C# `Delete`. Stopping the card's search is up to the caller.
     pub fn delete(
         &mut self,
         index: usize,
@@ -224,13 +236,10 @@ impl TargetPals {
     ) -> DeleteResult {
         if index >= self.cards.len() {
             return DeleteResult {
-                stop_search: false,
                 load_selected: false,
                 cleared_editor: false,
             };
         }
-        let id = self.cards[index].id.clone();
-        let stop_search = self.running_id.as_deref() == Some(id.as_str());
         let was_selected = self.selected == Some(index);
         self.cards.remove(index);
         if let Some(sel) = self.selected {
@@ -257,11 +266,7 @@ impl TargetPals {
                 load_selected = true;
             }
         }
-        if stop_search {
-            self.running_id = None;
-        }
         DeleteResult {
-            stop_search,
             load_selected,
             cleared_editor,
         }
@@ -283,47 +288,13 @@ impl TargetPals {
         }
         self.selected_card().cloned()
     }
-
-    /// Remembers which card the search now starting is for (C# `_runningTargetId`).
-    pub fn search_started(&mut self, card: &str) {
-        self.running_id = Some(card.to_owned());
-    }
-
-    /// After a search ends: paths belong to the card that started it. Returns that
-    /// card's id, and whether the visible session should switch back to the open card.
-    pub fn search_finished(&mut self) -> SearchFinish {
-        let owner = self.running_id.take();
-        let selected = self.selected_id().map(str::to_owned);
-        let restore_selected = owner.as_deref() != selected.as_deref();
-        SearchFinish {
-            owner,
-            restore_selected,
-        }
-    }
-
-    /// True when a running search belongs to a card other than the one on screen
-    /// (C# `IsSearchForAnotherTarget`). Clearing the editor then leaves the search going.
-    pub fn search_is_for_another_target(&self) -> bool {
-        match (&self.running_id, self.selected_id()) {
-            (Some(running), selected) => selected != Some(running.as_str()),
-            _ => false,
-        }
-    }
 }
 
-/// What `delete` did, so the window can stop a search and reload a session.
+/// What `delete` did, so the window can reload a session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DeleteResult {
-    pub stop_search: bool,
     pub load_selected: bool,
     pub cleared_editor: bool,
-}
-
-/// What `search_finished` decided.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SearchFinish {
-    pub owner: Option<String>,
-    pub restore_selected: bool,
 }
 
 /// Labels for one card (C# `SavedTargetPalViewModel.RefreshDisplay`).
@@ -338,7 +309,8 @@ pub fn card_view(db: &GameData, card: &TargetPalCard, selected: bool) -> CardVie
     }
 }
 
-fn species_name(db: &GameData, card: &TargetPalCard) -> String {
+/// The name a card goes by, also in the queue and while it's searched for.
+pub fn species_name(db: &GameData, card: &TargetPalCard) -> String {
     match card.pal {
         Some(pal) => {
             let p = db.pal(pal);
@@ -700,7 +672,6 @@ mod tests {
 
         // The selected card is Cattiva. Deleting Lamball leaves that selection alone.
         let other = list.delete(0, &mut editor, &catalogs);
-        assert!(!other.stop_search);
         assert!(!other.load_selected);
         assert_eq!(list.cards.len(), 1);
         assert_eq!(list.selected, Some(0));
@@ -765,22 +736,5 @@ mod tests {
         assert_eq!(remembered.solver.max_input_irrelevant_passives, "3");
         assert_eq!(remembered.targets.len(), 1);
         assert_eq!(remembered.targets[0].id, "keep");
-    }
-
-    #[test]
-    fn search_owner_survives_new() {
-        let (db, catalogs) = catalogs();
-        let mut list = TargetPals::default();
-        let mut editor = TargetEditor::default();
-        editor.pick_species(&catalogs, lamball(&catalogs));
-        list.editor_changed(db, &editor, &catalogs);
-        let card = list.card_for_editor(db, &editor, &catalogs).unwrap();
-        list.search_started(&card.id);
-        let owner = list.running_id.clone();
-        list.new_target(db, &mut editor, &catalogs);
-        assert!(list.search_is_for_another_target());
-        let finish = list.search_finished();
-        assert_eq!(finish.owner, owner);
-        assert!(finish.restore_selected);
     }
 }

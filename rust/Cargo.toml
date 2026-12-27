@@ -21,3 +21,5 @@ publish = false
 # Smaller, faster builds; the solver is the hot path.
 lto = true
 codegen-units = 1
+# Leaves out the function names, which only a debugger would read.
+strip = "symbols"

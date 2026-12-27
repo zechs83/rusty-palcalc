@@ -14,8 +14,8 @@
 //! Every Pal reference lives in one [`Arena`]. Two references that C# considers equal
 //! (`Equals`/`GetHashCode`) get the same [`NodeId`], so "same Pal" is an id comparison.
 
+use crate::fast_hash::{HashMap, HashSet};
 use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
 
 use crate::attacks::{self, Method, Mode};
 use crate::candidates::{self, AttackProfile, Candidate, IvSet, IvValue, OwnedCandidate, Training};
@@ -714,8 +714,8 @@ impl<'a> Search<'a> {
             breeding_required,
             optional,
             finalists: Vec::new(),
-            finalist_seen: HashSet::new(),
-            unknown_names: HashMap::new(),
+            finalist_seen: HashSet::default(),
+            unknown_names: HashMap::default(),
             frontier: Frontier::default(),
             results: Vec::new(),
             banned: request.settings.banned_bred_pals.iter().copied().collect(),
@@ -1253,7 +1253,7 @@ impl<'a> Search<'a> {
             return Ok(Some(Delta {
                 changed: false,
                 added: Vec::new(),
-                removed: HashSet::new(),
+                removed: HashSet::default(),
             }));
         }
         progress.step_started(step, work);
@@ -1266,13 +1266,13 @@ impl<'a> Search<'a> {
         let chunk = batch_size(work);
         let window = WINDOW_PER_THREAD * self.pool.current_num_threads();
         let mut filter = PreFilter::default();
-        let mut costs: HashMap<GroupKey, CostFrontier<usize>> = HashMap::new();
+        let mut costs: HashMap<GroupKey, CostFrontier<usize>> = HashMap::default();
         let mut new_candidates = Vec::new();
         // Candidates later beaten for every attack set they held (C# `IsOutdated`).
         let mut outdated: Vec<bool> = Vec::new();
         let mut dropped = Vec::new();
         self.terminals.clear();
-        let mut terminal_seen = HashSet::new();
+        let mut terminal_seen = HashSet::default();
         let mut done = 0i64;
         let mut failure = None;
         let mut canceled = false;
@@ -1420,7 +1420,7 @@ impl<'a> Search<'a> {
     fn expand_piece(&self, step: i32, pairs: &[(NodeId, NodeId)]) -> Result<Vec<Kept>, String> {
         let mut drafts = Vec::new();
         let mut local = PreFilter::default();
-        let mut local_costs: HashMap<GroupKey, CostFrontier<()>> = HashMap::new();
+        let mut local_costs: HashMap<GroupKey, CostFrontier<()>> = HashMap::default();
         let mut kept = Vec::new();
         let by_cost = self.preserve;
         for &(a, b) in pairs {
@@ -1537,7 +1537,8 @@ impl<'a> Search<'a> {
             probabilities::ivs(self.mechanics, relevant(&pa.ivs), relevant(&pb.ivs));
 
         // Both parents' passives without repeats (random ones are never repeats).
-        let mut parent_passives = pa.actual.clone();
+        let mut parent_passives = Vec::with_capacity(pa.actual.len() + pb.actual.len());
+        parent_passives.extend_from_slice(&pa.actual);
         for &p in &pb.actual {
             if !parent_passives.iter().any(|q| q.same(p)) {
                 parent_passives.push(p);
@@ -1688,55 +1689,36 @@ impl<'a> Search<'a> {
     /// genders that make the pair quickest to get.
     fn preferred_genders(&self, a: NodeId, b: NodeId) -> Result<(NodeId, NodeId), String> {
         let (ga, gb) = (self.arena.get(a).gender, self.arena.get(b).gender);
-        let options: Vec<(NodeId, NodeId)> = match (ga == Gender::Wildcard, gb == Gender::Wildcard)
-        {
-            (true, true) => vec![
-                (
-                    self.with_gender(a, Gender::Male)?,
-                    self.with_gender(b, Gender::Female)?,
-                ),
-                (
-                    self.with_gender(a, Gender::Female)?,
-                    self.with_gender(b, Gender::Male)?,
-                ),
-            ],
-            (true, false) => vec![(self.with_gender(a, opposite(gb))?, b)],
-            (false, true) => vec![(a, self.with_gender(b, opposite(ga))?)],
-            (false, false) => vec![(a, b)],
-        };
-
-        // Zero doubles as "not set yet", as in C#.
-        let mut optimal = Ticks::ZERO;
-        let mut no_preference = true;
-        for &(x, y) in &options {
-            let e = self.combine(x, y);
-            if optimal == Ticks::ZERO {
-                optimal = e;
-            } else if optimal != e {
-                no_preference = false;
-                if e < optimal {
-                    optimal = e;
-                }
-            }
+        match (ga == Gender::Wildcard, gb == Gender::Wildcard) {
+            (false, false) => return Ok((a, b)),
+            (true, false) => return Ok((self.with_gender(a, opposite(gb))?, b)),
+            (false, true) => return Ok((a, self.with_gender(b, opposite(ga))?)),
+            (true, true) => {}
         }
-
-        if no_preference {
-            let (wa, wb) = (ga == Gender::Wildcard, gb == Gender::Wildcard);
-            let (ea, eb) = (self.arena.get(a).effort, self.arena.get(b).effort);
-            if wa && (!wb || ea < eb) {
-                return Ok((self.with_gender(a, opposite(gb))?, b));
-            }
-            if wb && (!wa || eb <= ea) {
-                return Ok((a, self.with_gender(b, opposite(ga))?));
-            }
-            return Ok((a, b));
+        let male_first = (
+            self.with_gender(a, Gender::Male)?,
+            self.with_gender(b, Gender::Female)?,
+        );
+        let female_first = (
+            self.with_gender(a, Gender::Female)?,
+            self.with_gender(b, Gender::Male)?,
+        );
+        let male_effort = self.combine(male_first.0, male_first.1);
+        let female_effort = self.combine(female_first.0, female_first.1);
+        // Zero doubles as "not set yet", as in C#, so a first option of zero counts as a tie.
+        if male_effort != Ticks::ZERO && male_effort != female_effort {
+            return Ok(if male_effort < female_effort {
+                male_first
+            } else {
+                female_first
+            });
         }
-        options
-            .into_iter()
-            .find(|&(x, y)| self.combine(x, y) == optimal)
-            .ok_or_else(|| {
-                "No parent-gender option matched the calculated minimum effort.".to_owned()
-            })
+        // Either way round is as quick: the quicker Pal takes the gender the other isn't.
+        Ok(if self.arena.get(a).effort < self.arena.get(b).effort {
+            (self.with_gender(a, Gender::OppositeWildcard)?, b)
+        } else {
+            (a, self.with_gender(b, Gender::OppositeWildcard)?)
+        })
     }
 
     /// C# `SearchFrontier.MergeCandidates`.
@@ -1789,7 +1771,7 @@ impl<'a> Search<'a> {
 
         let mut changed = false;
         let mut all_added = Vec::new();
-        let mut all_removed = HashSet::new();
+        let mut all_removed = HashSet::default();
         for (key, new_alts, trimmed) in groups {
             match trimmed {
                 Some((existing, selection)) => {
@@ -1836,7 +1818,7 @@ impl<'a> Search<'a> {
     /// Groups by [`GroupKey`] in first-seen order (LINQ `GroupBy`).
     fn group_by_key(&self, ids: &[NodeId]) -> Vec<(GroupKey, Vec<NodeId>)> {
         let mut groups: Vec<(GroupKey, Vec<NodeId>)> = Vec::new();
-        let mut index: HashMap<GroupKey, usize> = HashMap::new();
+        let mut index: HashMap<GroupKey, usize> = HashMap::default();
         for &id in ids {
             let key = self.key_of(id);
             match index.get(&key) {
@@ -1982,7 +1964,7 @@ impl<'a> Search<'a> {
 
 /// LINQ `Distinct`: first appearance order.
 pub fn distinct(ids: impl IntoIterator<Item = NodeId>) -> Vec<NodeId> {
-    let mut seen = HashSet::new();
+    let mut seen = HashSet::default();
     ids.into_iter().filter(|id| seen.insert(*id)).collect()
 }
 
@@ -2079,7 +2061,7 @@ mod tests {
     fn pairs_cover_every_pair_once() {
         let list: Vec<NodeId> = (0..23).collect();
         for chunk in [1, 5, 16, 100] {
-            let mut seen = HashSet::new();
+            let mut seen = HashSet::default();
             Pairs::Same(list.clone()).for_each_chunk(chunk, |pairs| {
                 for (a, b) in pairs {
                     assert!(a <= b);
@@ -2090,7 +2072,7 @@ mod tests {
             assert_eq!(seen.len(), 23 * 24 / 2);
 
             let other: Vec<NodeId> = (100..107).collect();
-            let mut seen = HashSet::new();
+            let mut seen = HashSet::default();
             Pairs::Cross(list.clone(), other.clone()).for_each_chunk(chunk, |pairs| {
                 for p in pairs {
                     assert!(seen.insert(p));

@@ -3,12 +3,39 @@
 
 use crate::mechanics::{MAX_PASSIVES, Mechanics};
 
-/// `n` choose `k` from Pascal's triangle, as C# `Passives.Choose` (0 when k > n).
-/// i32 with wrapping adds, like the C# table; real inputs are tiny (n <= 8).
+/// Most passives two parents can have between them, plus one. (Mods can go higher.)
+const SMALL: usize = 2 * MAX_PASSIVES + 1;
+
+/// Pascal's triangle for the usual sizes, made when the program is compiled: a search asks
+/// for these millions of times.
+const TRIANGLE: [[i32; SMALL]; SMALL] = {
+    let mut rows = [[0; SMALL]; SMALL];
+    let mut n = 0;
+    while n < SMALL {
+        rows[n][0] = 1;
+        let mut k = 1;
+        while k <= n {
+            rows[n][k] = rows[n - 1][k - 1] + rows[n - 1][k];
+            k += 1;
+        }
+        n += 1;
+    }
+    rows
+};
+
+/// `n` choose `k`, as C# `Passives.Choose` (0 when k > n).
 pub fn choose(n: usize, k: usize) -> i32 {
     if k > n {
-        return 0;
+        0
+    } else if n < SMALL {
+        TRIANGLE[n][k]
+    } else {
+        choose_large(n, k)
     }
+}
+
+/// The same for any size. i32 with wrapping adds, like the C# table.
+fn choose_large(n: usize, k: usize) -> i32 {
     let mut row = vec![1i32];
     for _ in 0..n {
         let mut next = vec![1i32; row.len() + 1];
@@ -173,6 +200,12 @@ mod tests {
         assert_eq!(choose(4, 2), 6);
         assert_eq!(choose(8, 3), 56);
         assert_eq!(choose(2, 3), 0);
+        assert_eq!(choose(12, 6), 924);
+        for n in 0..SMALL {
+            for k in 0..=n {
+                assert_eq!(choose(n, k), choose_large(n, k), "{n} choose {k}");
+            }
+        }
     }
 
     #[test]
