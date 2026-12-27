@@ -23,8 +23,8 @@ use palcalc_data::{AttackIdx, GameData, PalIdx, PassiveIdx};
 
 use crate::files::{
     AllowListState, FiltersState, GameSettingsState, List, PassivePresetRecord, PassivePresetsFile,
-    PortableSettings, RecentSaveEntry, SolverSettingsState, SurgerySettingsState, TargetPalRecord,
-    TargetPalsFile, WorldPlayerSelection,
+    PortableSettings, RecentSaveEntry, SolverSettingsState, SurgerySettingsState,
+    TargetGroupRecord, TargetPalRecord, TargetPalsFile, WorldPlayerSelection,
 };
 
 /// The recent-saves list never grows past this (C# `RecentSaveList.MaxEntries`).
@@ -110,6 +110,16 @@ impl ThemeChoice {
     }
 }
 
+/// A named group of Target Pals on the dashboard.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TargetGroup {
+    pub name: String,
+    /// Only its heading shows.
+    pub collapsed: bool,
+    /// The ids of its cards. They show in the list's own order.
+    pub cards: Vec<String>,
+}
+
 /// Everything the app remembers between launches.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Remembered {
@@ -129,6 +139,8 @@ pub struct Remembered {
     pub filters: FilterChoices,
     /// The dashboard's Target Pals.
     pub targets: Vec<SavedTarget>,
+    /// The groups those are sorted into. Rusty PalCalc only.
+    pub target_groups: Vec<TargetGroup>,
     pub presets: Vec<Preset>,
 }
 
@@ -147,6 +159,7 @@ impl Remembered {
             surgery: SurgeryChoices::new(db),
             filters: FilterChoices::new(db),
             targets: Vec::new(),
+            target_groups: Vec::new(),
             presets: Vec::new(),
         }
     }
@@ -322,6 +335,14 @@ impl Remembered {
         if !restored.is_empty() {
             self.targets = restored;
         }
+        let groups = file.groups.as_deref().unwrap_or_default().iter().flatten();
+        self.target_groups = groups
+            .map(|record| TargetGroup {
+                name: record.name.clone().unwrap_or_default(),
+                collapsed: record.collapsed,
+                cards: record.targets.iter().flatten().flatten().cloned().collect(),
+            })
+            .collect();
     }
 
     fn restore_presets(&mut self, db: &GameData, file: &PassivePresetsFile) {
@@ -470,6 +491,18 @@ impl Remembered {
                     })
                     .collect(),
             ),
+            groups: (!self.target_groups.is_empty()).then(|| {
+                self.target_groups
+                    .iter()
+                    .map(|group| {
+                        Some(TargetGroupRecord {
+                            name: Some(group.name.clone()),
+                            collapsed: group.collapsed,
+                            targets: Some(group.cards.iter().cloned().map(Some).collect()),
+                        })
+                    })
+                    .collect()
+            }),
         }
     }
 
