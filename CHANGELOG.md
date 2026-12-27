@@ -8,7 +8,7 @@ What changed in each version of Rusty PalCalc, newest first.
   Write it for players, not programmers.
 -->
 
-## Unreleased
+## 0.1.0-beta.4 - Dec 26, 2026
 
 - The Load save tab now lists each player in the save under **Detected Players**, showing whether their player file and Dimensional Pal Storage file were found, plus whether the Global Palbox was found.
 - When player files are missing (for example a server save copied without its Players folder), the Load save tab and the dashboard's Save pane now warn that those players' Dimensional Pal Storage can't be read.
@@ -25,6 +25,7 @@ What changed in each version of Rusty PalCalc, newest first.
 - Search Passive Skills has a **Group by type** checkbox, off by default and remembered. It lists versions of the same skill together from strongest to weakest, under headings such as Attack, Work Speed, and Fire Attacks.
 - Hovering a picker whose chosen name is too long for its box shows the whole name.
 - Fixed Reset All Settings leaving typed text in the solver number boxes, Max Gold Cost, and the surgery search, even though the settings themselves had been reset.
+- The license notes now say that the Palworld artwork and names aren't covered by the GPL.
 
 ## 0.1.0-beta.3 - Dec 23, 2026
 

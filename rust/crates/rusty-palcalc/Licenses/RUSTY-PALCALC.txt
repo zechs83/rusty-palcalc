@@ -28,8 +28,11 @@ the GPL give the exact terms.
 Rusty PalCalc is based on the original PalCalc by Tyler Camp
 (https://github.com/tylercamp/palcalc). The original PalCalc and its game
 data file are under the MIT License, Copyright (c) 2024 Tyler Camp. The
-Pal portraits and other Palworld assets are owned by Pocket Pair, Inc.
-The third-party notices list everything else built into this program.
+third-party notices list everything else built into this program.
+
+The Palworld artwork and names, including the Pal portraits, belong to
+Pocket Pair, Inc. and aren't covered by the GPL. If you share or change
+this program, that license gives you no rights to them.
 
 Source code for a release is the matching tag of
 https://github.com/zechs83/rusty-palcalc
