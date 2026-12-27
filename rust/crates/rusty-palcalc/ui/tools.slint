@@ -5,7 +5,7 @@
 // a search. Rust fills Tools (src/app.rs) from palcalc-app's breedable_tool and
 // combos_tool modules.
 import { Button, ComboBox, LineEdit, ScrollView, Palette } from "std-widgets.slint";
-import { Theme, MutedText, Panel, Check, SearchDropDown, DropItem, RankIcon } from "widgets.slint";
+import { Theme, MutedText, ColorButton, Panel, Check, SearchDropDown, DropItem, RankIcon } from "widgets.slint";
 import { TreeRowItem, ContainerItem, SourcePalsList } from "filters.slint";
 import { MenuRow } from "help_menu.slint";
 import { SolveHelp } from "solve.slint";
@@ -25,8 +25,6 @@ export struct BreedableCardItem {
     portrait: image,
     // Three lines: HP, ATK, DEF. Empty for a Pal that can't be reached.
     ivs: string,
-    // The search box matches it.
-    highlighted: bool,
     has-parents: bool,
     parent1: ToolPalItem,
     parent2: ToolPalItem,
@@ -57,7 +55,6 @@ export struct ComboCardItem {
 // A group has `cards` in Find All Breedable and `combos` in Combos By Child.
 export struct ToolGroupItem {
     title: string,
-    highlighted: bool,
     // Its cards show two parents, so they're wider.
     bred: bool,
     cards: [BreedableCardItem],
@@ -79,6 +76,8 @@ export global Tools {
     in property <int> sort;
     // The answer is being worked out.
     in property <bool> working;
+    // The Source Pals or Gender Reversers boxes changed since the last Run.
+    in property <bool> outdated;
     in property <string> query;
     in property <bool> show-ivs;
     in property <bool> reversers;
@@ -204,8 +203,8 @@ component BreedableCard inherits Rectangle {
     in property <BreedableCardItem> card;
     border-radius: 10px;
     border-width: 2px;
-    border-color: root.card.highlighted ? Theme.notice-border : Palette.border;
-    background: root.card.highlighted ? Theme.notice-background : Palette.alternate-background;
+    border-color: Palette.border;
+    background: Palette.alternate-background;
     HorizontalLayout {
         padding: 9px;
         spacing: 8px;
@@ -400,7 +399,38 @@ component ChooseChild inherits HorizontalLayout {
     }
 }
 
+// Grey while the answer matches the boxes, and orange once they change.
+component RunButton inherits ColorButton {
+    text: "Run";
+    fill: Tools.outdated ? #c2410c : Theme.slate;
+    hover-color: Tools.outdated ? #ea580c : Theme.slate-hover;
+    pressed-color: Tools.outdated ? #9a3412 : Theme.slate-pressed;
+    enabled: !Tools.working;
+    clicked => { Tools.run(); }
+    keys := FocusScope {
+        width: 0;
+        key-pressed(event) => {
+            if root.enabled && (event.text == " " || event.text == Key.Return) {
+                Tools.run();
+                return accept;
+            }
+            reject
+        }
+    }
+    if keys.has-focus: Rectangle {
+        border-width: 1px;
+        border-radius: 4px;
+        border-color: Palette.foreground;
+    }
+    Tooltip {
+        text: @markdown("\{Tools.outdated ? "Your changes aren't in the results yet. Press Run to work them out again." : "Work it out again with the Source Pals and settings chosen here."}");
+    }
+}
+
 export component ToolOverlay inherits Panel {
+    // A search shows other cards, so start at the top of them.
+    property <string> query: Tools.query;
+    changed query => { list.content-y = 0; }
     title: Tools.by-child ? "Combos By Child" : "Find All Breedable";
     panel-width: 1420px;
     panel-height: 840px;
@@ -424,29 +454,20 @@ export component ToolOverlay inherits Panel {
             state: Tools.show-ivs ? 1 : 0;
             clicked => { Tools.show-ivs-toggled(); }
         }
-        Button {
-            text: "Run";
-            primary: true;
-            enabled: !Tools.working;
-            clicked => { Tools.run(); }
-            Tooltip { text: @markdown("Work it out again with the Source Pals and settings chosen here."); }
-        }
+        RunButton { }
     }
     HorizontalLayout {
         vertical-stretch: 1;
         spacing: 12px;
         // The groups; a click scrolls to one.
         VerticalLayout {
-            width: Tools.by-child ? 220px : 160px;
+            width: Tools.by-child ? 220px : 200px;
             alignment: start;
             spacing: 2px;
             for group[i] in Tools.groups: contents-row := Rectangle {
                 height: 30px;
                 border-radius: 4px;
-                background: group.highlighted ? Theme.notice-background
-                    : contents-area.has-hover ? Palette.accent-background.transparentize(0.7) : transparent;
-                border-width: group.highlighted ? 1px : 0px;
-                border-color: Theme.notice-border;
+                background: contents-area.has-hover ? Palette.accent-background.transparentize(0.7) : transparent;
                 accessible-role: button;
                 accessible-label: "Go to " + group.title;
                 accessible-action-default => { list.go-to = i; }

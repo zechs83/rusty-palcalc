@@ -48,17 +48,42 @@ pub struct Card {
 }
 
 impl Card {
-    /// Whether the search box highlights this card.
+    /// Whether the search box shows this card. An empty search shows every one.
     pub fn matches(&self, query: &str) -> bool {
-        let query = dotnet_trim(query);
-        !query.is_empty() && contains_ignore_case(&self.name, query)
+        contains_ignore_case(&self.name, dotnet_trim(query))
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Group {
-    pub title: String,
+    /// "Already Owned"; the title adds how many cards there are.
+    pub label: String,
     pub cards: Vec<Card>,
+}
+
+/// A group's title and cards while searching. Groups without a match are left out.
+pub struct Found<'a> {
+    pub title: String,
+    pub cards: Vec<&'a Card>,
+}
+
+/// The cards that match the search box, with "(3 of 283)" in the titles; without a search,
+/// every card and "(283)".
+pub fn search<'a>(groups: &'a [Group], query: &str) -> Vec<Found<'a>> {
+    let searching = !dotnet_trim(query).is_empty();
+    groups
+        .iter()
+        .filter_map(|group| {
+            let cards: Vec<&Card> = group.cards.iter().filter(|c| c.matches(query)).collect();
+            let (label, shown, all) = (&group.label, cards.len(), group.cards.len());
+            let title = if searching {
+                format!("{label} ({shown} of {all})")
+            } else {
+                format!("{label} ({all})")
+            };
+            (shown > 0).then_some(Found { title, cards })
+        })
+        .collect()
 }
 
 /// One save Pal as the tools take it.
@@ -113,6 +138,12 @@ impl Prepared {
             found,
         }
     }
+
+    /// Whether this was worked out from these Pals and this Gender Reversers box, so
+    /// running again would give the same answer.
+    pub fn is_for(&self, places: &[usize], use_gender_reversers: bool) -> bool {
+        self.places == places && self.use_gender_reversers == use_gender_reversers
+    }
 }
 
 /// Find All Breedable's answer: Already Owned, one group for each number of steps, then
@@ -121,19 +152,18 @@ pub fn groups(text: &Prepared) -> Vec<Group> {
     let (db, found) = (text.db, &text.found);
     let mut groups: Vec<Group> = Vec::new();
     for entries in found.entries.chunk_by(|a, b| a.steps == b.steps) {
-        let n = entries.len();
         groups.push(Group {
-            title: match entries[0].steps {
-                0 => format!("Already Owned ({n})"),
-                1 => format!("1 Step ({n})"),
-                steps => format!("{steps} Steps ({n})"),
+            label: match entries[0].steps {
+                0 => "Already Owned".into(),
+                1 => "1 Step".into(),
+                steps => format!("{steps} Steps"),
             },
             cards: entries.iter().map(|e| text.card(e)).collect(),
         });
     }
     if !found.not_reachable.is_empty() {
         groups.push(Group {
-            title: format!("Not Reachable ({})", found.not_reachable.len()),
+            label: "Not Reachable".into(),
             cards: found
                 .not_reachable
                 .iter()
@@ -277,7 +307,8 @@ mod tests {
             ..Default::default()
         };
         let groups = run(db, world, &[1, 2, 3]);
-        assert_eq!(groups[0].title, "Already Owned (2)");
+        assert_eq!(groups[0].label, "Already Owned");
+        assert_eq!(groups[0].cards.len(), 2);
         let lamball = groups[0].cards.iter().find(|c| c.name == "Lamball");
         let lamball = lamball.expect("Lamball is owned");
         assert_eq!(lamball.ivs, Some(["50", "50", "50"].map(String::from)));
@@ -290,14 +321,14 @@ mod tests {
         assert!(owned.details.ends_with(&owned.place));
         assert!(lamball.parents.is_none());
 
-        assert!(groups[1].title.starts_with("1 Step ("));
+        assert_eq!(groups[1].label, "1 Step");
         let child = &groups[1].cards[0];
         assert!(child.owned.is_none());
         let parents = child.parents.as_ref().expect("a bred Pal has parents");
         assert!(parents.iter().all(|p| p.owned.is_some()));
 
         let last = groups.last().unwrap();
-        assert!(last.title.starts_with("Not Reachable ("));
+        assert_eq!(last.label, "Not Reachable");
         assert!(
             last.cards
                 .iter()
@@ -307,13 +338,22 @@ mod tests {
         assert!(titled > 200);
 
         assert!(lamball.matches(" LAMB "));
-        assert!(!lamball.matches("  "), "an empty search marks nothing");
+        assert!(!lamball.matches("cattiva"));
+
+        let all = search(&groups, "  ");
+        assert_eq!(all.len(), groups.len(), "an empty search shows everything");
+        assert_eq!(all[0].title, "Already Owned (2)");
+        let found = search(&groups, "lamball");
+        assert_eq!(found[0].title, "Already Owned (1 of 2)");
+        assert_eq!(found[0].cards[0].name, "Lamball");
+        assert_eq!(found.len(), 1, "groups without a match are left out");
+        assert!(search(&groups, "zzzz").is_empty());
     }
 
     #[test]
     fn no_pals() {
         let groups = run(GameData::embedded(), WorldContents::default(), &[]);
         assert_eq!(groups.len(), 1);
-        assert!(groups[0].title.starts_with("Not Reachable ("));
+        assert_eq!(groups[0].label, "Not Reachable");
     }
 }

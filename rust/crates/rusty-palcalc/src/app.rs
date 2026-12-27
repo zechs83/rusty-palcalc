@@ -312,9 +312,9 @@ struct State {
     passive_search_sort: passive_search::Sort,
     /// The open Tools window, or `None`.
     tool: Option<ToolWindow>,
-    /// Its search text and Show IVs box, kept until the app closes.
+    /// Find All Breedable's search text, cleared each time it opens.
     tool_query: String,
-    /// One for each [`Tool`].
+    /// The Show IVs box, one for each [`Tool`], kept until the app closes.
     tool_show_ivs: [bool; 2],
     /// Combos By Child's Sort box, kept the same way.
     tool_sort: combos_tool::Sort,
@@ -3852,6 +3852,8 @@ impl Inner {
                 child_open: false,
                 child_query: String::new(),
             });
+            // A search left from last time would hide cards.
+            s.tool_query.clear();
         }
         self.run_tool();
     }
@@ -3991,8 +3993,15 @@ impl Inner {
             return;
         };
         let world = s.world.as_ref().map(|w| &w.contents);
-        let included = source_pals(world, &tool.tree, &tool.choices).len();
+        let places = source_pals(world, &tool.tree, &tool.choices);
+        let included = places.len();
         t.set_working(tool.working);
+        // The boxes no longer match the answer on screen.
+        t.set_outdated(
+            tool.prepared
+                .as_ref()
+                .is_some_and(|p| !tool.working && !p.is_for(&places, tool.reversers)),
+        );
         t.set_query(s.tool_query.as_str().into());
         t.set_show_ivs(s.tool_show_ivs[tool.tool as usize]);
         let by_child = tool.tool == Tool::CombosByChild;
@@ -4002,6 +4011,10 @@ impl Inner {
         t.set_message(
             if by_child && child.is_none() {
                 combos_tool::CHOOSE_CHILD
+            } else if !tool.groups.is_empty()
+                && breedable_tool::search(&tool.groups, &s.tool_query).is_empty()
+            {
+                "No Pals match your search."
             } else {
                 ""
             }
@@ -4031,8 +4044,8 @@ impl Inner {
         );
     }
 
-    /// Its cards, with the search's matches marked. Changes them in place, so typing in
-    /// the search box doesn't draw every card again.
+    /// Its cards, only the ones matching the search. Changes them in place where it can, so
+    /// typing in the search box doesn't draw every card again.
     fn push_tool_groups(&self) {
         let s = self.state.borrow();
         let Some(tool) = &s.tool else {
@@ -4064,17 +4077,12 @@ impl Inner {
             self.tool_group_model.set_vec(groups);
             return;
         }
-        let groups = tool
-            .groups
-            .iter()
+        let groups = breedable_tool::search(&tool.groups, &s.tool_query)
+            .into_iter()
             .enumerate()
             .map(|(i, group)| {
-                let items: Vec<BreedableCardItem> = group
-                    .cards
-                    .iter()
-                    .map(|c| breedable_card_item(c, &s.tool_query))
-                    .collect();
-                let highlighted = items.iter().any(|c| c.highlighted);
+                let items: Vec<BreedableCardItem> =
+                    group.cards.iter().map(|c| breedable_card_item(c)).collect();
                 let shown = self.tool_group_model.row_data(i).map(|g| g.cards);
                 let model = shown
                     .as_ref()
@@ -4088,7 +4096,6 @@ impl Inner {
                 };
                 ToolGroupItem {
                     title: group.title.as_str().into(),
-                    highlighted,
                     bred: group.cards.iter().any(|c| c.parents.is_some()),
                     cards,
                     combos: ModelRc::default(),
@@ -4733,7 +4740,7 @@ fn combo_card_item(db: &GameData, card: &combos_tool::Card) -> ComboCardItem {
     }
 }
 
-fn breedable_card_item(card: &breedable_tool::Card, query: &str) -> BreedableCardItem {
+fn breedable_card_item(card: &breedable_tool::Card) -> BreedableCardItem {
     let parent = |i: usize| {
         card.parents
             .as_ref()
@@ -4745,7 +4752,6 @@ fn breedable_card_item(card: &breedable_tool::Card, query: &str) -> BreedableCar
         name: card.name.as_str().into(),
         portrait: portrait(&card.internal_name),
         ivs: card.ivs.as_ref().map(iv_lines).unwrap_or_default(),
-        highlighted: card.matches(query),
         has_parents: card.parents.is_some(),
         parent1: parent(0),
         parent2: parent(1),
