@@ -21,6 +21,7 @@ use crate::saves::{DetectedSave, normalize_save_path};
 /// Where a dropdown entry came from.
 pub const SOURCE_RECENT: &str = "Recent";
 pub const SOURCE_STEAM: &str = "Steam save";
+pub const SOURCE_GAME_PASS: &str = "Game Pass save";
 pub const SOURCE_CHOSEN: &str = "Chosen file";
 
 /// One entry in the save dropdown (C# `SaveChoice`).
@@ -30,7 +31,7 @@ pub struct SaveChoice {
     pub path: String,
     /// World name and day when known, otherwise the folder's name.
     pub label: String,
-    /// [`SOURCE_RECENT`], [`SOURCE_STEAM`], or [`SOURCE_CHOSEN`].
+    /// [`SOURCE_RECENT`], [`SOURCE_STEAM`], [`SOURCE_GAME_PASS`], or [`SOURCE_CHOSEN`].
     pub source: &'static str,
     pub last_modified: Option<SystemTime>,
 }
@@ -69,7 +70,7 @@ impl SaveChoice {
 }
 
 /// The dropdown: the save in the box first when it's in neither list, then recent saves
-/// (with a detected world's newer label), then Steam saves not already listed. Also which
+/// (with a detected world's newer label), then saves found on this computer and not already listed. Also which
 /// entry is the box's (none when the box is empty).
 pub fn save_choices(
     recent: &[RecentSaveEntry],
@@ -111,7 +112,11 @@ pub fn save_choices(
             choices.push(SaveChoice::new(
                 &d.world_folder,
                 &d.label,
-                SOURCE_STEAM,
+                if d.game_pass {
+                    SOURCE_GAME_PASS
+                } else {
+                    SOURCE_STEAM
+                },
                 d.last_modified,
             ));
         }

@@ -8,6 +8,8 @@
 use std::path::Path;
 use std::time::SystemTime;
 
+use palcalc_savegame::{WorldFiles, game_pass};
+
 use crate::dotnet_path::{
     self as p, ListError, SEPARATOR, directory_exists, directory_name, dotnet_sort, file_exists,
     file_name, files_in, folders_in, full_path_or_same,
@@ -36,15 +38,17 @@ const PROTON_SAVE_GAMES_PARTS: [&str; 12] = [
 /// One world found on this computer (C# `DetectedSave`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DetectedSave {
-    /// The folder that holds `Level.sav`.
+    /// The folder that holds `Level.sav`, or a Game Pass world's path ([`game_pass`]).
     pub world_folder: String,
+    pub game_pass: bool,
     /// The world's name and in-game day from `LevelMeta.sav`, or the folder's name.
     pub label: String,
     /// When its `Level.sav` last changed; `None` if that couldn't be read.
     pub last_modified: Option<SystemTime>,
 }
 
-/// Every world under the usual save folders for this system, newest first.
+/// Every world under the usual save folders for this system, newest first: Steam's, and on
+/// Windows the Xbox app's.
 pub fn find_saves() -> Vec<DetectedSave> {
     let home = home_folder();
     let local_app_data = if cfg!(windows) {
@@ -52,7 +56,73 @@ pub fn find_saves() -> Vec<DetectedSave> {
     } else {
         None
     };
-    find_all(&save_games_roots(&home, local_app_data.as_deref()))
+    let mut found = find_all(&save_games_roots(&home, local_app_data.as_deref()));
+    if let Some(local) = local_app_data.filter(|l| !is_blank(l)) {
+        found.extend(find_game_pass(&local));
+        newest_first(&mut found);
+    }
+    found
+}
+
+/// The worlds of every Xbox account in the Xbox app's Palworld folder (C#
+/// `XboxWgsFolder.FindAll`).
+pub fn find_game_pass(local_app_data: &str) -> Vec<DetectedSave> {
+    let packages = combine_all(local_app_data, &["Packages"]);
+    folders_in(&packages)
+        .unwrap_or_default()
+        .iter()
+        .filter(|f| file_name(f).to_ascii_lowercase().contains("palworld"))
+        .map(|f| combine_all(f, &["SystemAppData", "wgs"]))
+        .filter(|wgs| directory_exists(wgs))
+        .flat_map(|wgs| game_pass_worlds_in(&wgs).unwrap_or_default())
+        .collect()
+}
+
+/// The Game Pass worlds in what someone picked, newest first: an Xbox account's folder,
+/// anything directly in it, or a folder above it (the `wgs` folder, or a copy of it inside
+/// another folder). `None` when there's no such account folder.
+pub fn game_pass_worlds_in(folder: &str) -> Option<Vec<DetectedSave>> {
+    let is_account = |f: &str| game_pass::is_account_folder(Path::new(f));
+    let accounts: Vec<String> = if is_account(folder) {
+        vec![folder.to_owned()]
+    } else if let Some(parent) = directory_name(folder).filter(|p| is_account(p)) {
+        vec![parent]
+    } else {
+        let children = folders_in(folder).unwrap_or_default();
+        let grandchildren = children
+            .iter()
+            .flat_map(|c| folders_in(c).unwrap_or_default());
+        children
+            .iter()
+            .cloned()
+            .chain(grandchildren)
+            .filter(|f| is_account(f))
+            .collect()
+    };
+    if accounts.is_empty() {
+        return None;
+    }
+    let mut found: Vec<DetectedSave> = accounts
+        .iter()
+        .flat_map(|a| game_pass::worlds(Path::new(&full_path_or_same(a))))
+        .map(|w| describe_game_pass(&w))
+        .collect();
+    newest_first(&mut found);
+    Some(found)
+}
+
+fn describe_game_pass(world: &Path) -> DetectedSave {
+    let path = world.to_string_lossy().into_owned();
+    DetectedSave {
+        label: world_name_and_day(&path),
+        world_folder: path,
+        game_pass: true,
+        last_modified: WorldFiles::find(world)
+            .level
+            .iter()
+            .filter_map(|f| std::fs::metadata(f).and_then(|m| m.modified()).ok())
+            .max(),
+    }
 }
 
 /// The `SaveGames` folders that exist: `%LOCALAPPDATA%\Pal\Saved\SaveGames` on Windows,
@@ -84,12 +154,16 @@ pub fn find_all(save_games_roots: &[String]) -> Vec<DetectedSave> {
             }
         }
     }
-    found.sort_by(|a: &DetectedSave, b| {
+    newest_first(&mut found);
+    found
+}
+
+fn newest_first(found: &mut [DetectedSave]) {
+    found.sort_by(|a, b| {
         b.last_modified
             .cmp(&a.last_modified)
             .then_with(|| ordinal_ignore_case(&a.label, &b.label))
     });
-    found
 }
 
 /// The Steam folders (native and Flatpak) and the libraries their
@@ -215,6 +289,16 @@ fn has_level_save(folder: &str) -> bool {
 }
 
 fn describe(world: &str) -> DetectedSave {
+    DetectedSave {
+        world_folder: full_path_or_same(world),
+        game_pass: false,
+        label: world_name_and_day(world),
+        last_modified: last_write(world),
+    }
+}
+
+/// The world's name and day from `LevelMeta.sav`, or the folder's name.
+fn world_name_and_day(world: &str) -> String {
     let mut label = file_name(world).to_owned();
     if let Some(Ok(meta)) = palcalc_savegame::read_level_meta_alone(Path::new(world))
         && !is_blank(&meta.world_name)
@@ -226,11 +310,7 @@ fn describe(world: &str) -> DetectedSave {
             name.to_owned()
         };
     }
-    DetectedSave {
-        world_folder: full_path_or_same(world),
-        label,
-        last_modified: last_write(world),
-    }
+    label
 }
 
 fn last_write(world: &str) -> Option<SystemTime> {
@@ -325,9 +405,21 @@ fn level_marker(stem: &str, ignore_case: bool) -> bool {
     }
 }
 
+/// Shown for a Game Pass folder without a complete world.
+pub const NO_GAME_PASS_WORLD: &str = "That Game Pass folder doesn't have a complete world. Start Palworld once so the Xbox app downloads your saves, close the game, wait a few minutes, and try again. If you copied the folder, copy the whole wgs folder.";
+
+/// The answer for a Game Pass folder with several worlds. The app then lists them, selects
+/// the newest, and shows [`GAME_PASS_WORLD_SELECTED`] instead.
+pub const SEVERAL_GAME_PASS_WORLDS: &str =
+    "That Game Pass folder has more than one world. Pick the one you want from the list of saves.";
+
+pub const GAME_PASS_WORLD_SELECTED: &str = "That Game Pass folder has more than one world. The newest one is selected: press Load to open it, or pick another from the list of saves.";
+
 /// The world folder for what someone typed or picked: the world folder itself, a file in
 /// it (or in its `Players` folder), or a folder with exactly one world inside (or one
-/// level further down, like `SaveGames`). Otherwise a message to show as it is.
+/// level further down, like `SaveGames`). An Xbox / Game Pass world's own path stays as it
+/// is, and a Game Pass folder with exactly one world gives that world's path. Otherwise a
+/// message to show as it is.
 pub fn resolve_world_folder(input: Option<&str>, home: &str) -> Result<String, String> {
     let path = normalize_save_path(input, home);
     if path.is_empty() {
@@ -336,6 +428,9 @@ pub fn resolve_world_folder(input: Option<&str>, home: &str) -> Result<String, S
         );
     }
     if !directory_exists(&path) {
+        if game_pass::is_world(Path::new(&path)) {
+            return Ok(path);
+        }
         return Err(format!(
             "Couldn't find \"{path}\". Check the spelling, or browse to Level.sav."
         ));
@@ -372,6 +467,11 @@ pub fn resolve_world_folder(input: Option<&str>, home: &str) -> Result<String, S
     })();
     match found {
         Ok(Some(result)) => result,
+        Ok(None) if let Some(worlds) = game_pass_worlds_in(&path) => match worlds.as_slice() {
+            [] => Err(NO_GAME_PASS_WORLD.into()),
+            [only] => Ok(only.world_folder.clone()),
+            _ => Err(SEVERAL_GAME_PASS_WORLDS.into()),
+        },
         Ok(None) => Err("That folder doesn't look like a Palworld save. Choose the folder that contains Level.sav, or choose the Level.sav file itself. There's usually a Players folder next to it.".into()),
         Err(e) => Err(read_error(e)),
     }

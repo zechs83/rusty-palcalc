@@ -4,8 +4,9 @@
 //! log files) and the last two saves loaded this session ([`RecentSaves`]). A save's whole
 //! folder goes in when it is small (up to 1000 files and 30 MB), except `backup/`;
 //! otherwise only its main files: `Level.sav`, `LevelMeta.sav`, `LocalData.sav`,
-//! `WorldOption.sav` (each with any split parts), and `Players/*.sav`. Files that can't
-//! be read are left out, as the original does.
+//! `WorldOption.sav` (each with any split parts), and `Players/*.sav`. An Xbox / Game Pass
+//! world's files go in the same way, under those names, with the `containers.index` that
+//! lists them. Files that can't be read are left out, as the original does.
 //!
 //! Differences: the original also names player files `Players/<name>.sav.sav` (here
 //! `Players/<name>.sav`), leaves out Dimensional Pal Storage files (here they're in
@@ -17,6 +18,7 @@ use std::fs::File;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
+use palcalc_savegame::{WorldFiles, game_pass};
 use zip::write::SimpleFileOptions;
 
 /// The file name the save dialog suggests.
@@ -69,7 +71,7 @@ pub fn entries(data_folder: &Path, saves: &[PathBuf], skip: &Path) -> Vec<Entry>
         .collect();
     for (i, save) in saves.iter().enumerate() {
         let prefix = format!("save-{i}");
-        if is_small_folder(save) {
+        if save.is_dir() && is_small_folder(save) {
             for (rel, path) in files_under(save) {
                 if !rel.contains("backup/") {
                     out.push(Entry {
@@ -79,31 +81,33 @@ pub fn entries(data_folder: &Path, saves: &[PathBuf], skip: &Path) -> Vec<Entry>
                 }
             }
         } else {
-            for base in ["Level", "LevelMeta", "LocalData", "WorldOption"] {
-                let parts = palcalc_savegame::save_file_parts(save, &format!("{base}.sav"));
+            let files = WorldFiles::find(save);
+            let mut add = |name: &str, parts: Vec<PathBuf>| {
                 let single = parts.len() == 1;
                 for (n, path) in parts.into_iter().enumerate() {
                     let name = if single {
-                        format!("{prefix}/{base}.sav")
+                        format!("{prefix}/{name}.sav")
                     } else {
-                        format!("{prefix}/{base}-{n}.sav")
+                        format!("{prefix}/{name}-{n}.sav")
                     };
                     out.push(Entry { name, path });
                 }
+            };
+            add("Level", files.level);
+            add("LevelMeta", files.level_meta);
+            add("LocalData", files.local_data);
+            add("WorldOption", files.world_option);
+            for player in files.players {
+                add(&format!("Players/{}", player.stem), player.files);
+                add(&format!("Players/{}_dps", player.stem), player.dps);
             }
-            let mut players: Vec<PathBuf> = std::fs::read_dir(save.join("Players"))
-                .into_iter()
-                .flatten()
-                .flatten()
-                .map(|e| e.path())
-                .filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "sav"))
-                .collect();
-            players.sort();
-            for path in players {
-                let file = path.file_name().unwrap_or_default().to_string_lossy();
+            if !save.is_dir()
+                && let Some(account) = save.parent()
+                && game_pass::is_account_folder(account)
+            {
                 out.push(Entry {
-                    name: format!("{prefix}/Players/{file}"),
-                    path,
+                    name: format!("{prefix}/{}", game_pass::INDEX_FILE),
+                    path: account.join(game_pass::INDEX_FILE),
                 });
             }
         }

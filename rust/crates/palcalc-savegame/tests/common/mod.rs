@@ -10,6 +10,9 @@ pub mod writer;
 pub mod samples;
 pub mod worlds;
 
+#[allow(dead_code)] // (not every test uses it)
+pub mod game_pass;
+
 use std::path::Path;
 
 use palcalc_data::{AttackRef, GameData, PassiveRef};

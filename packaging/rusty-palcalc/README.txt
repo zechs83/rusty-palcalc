@@ -1,7 +1,7 @@
 Rusty PalCalc
 =============
 
-A Palworld breeding calculator for Linux and Windows. It reads your Steam save,
+A Palworld breeding calculator for Linux and Windows. It reads your save,
 searches for breeding paths from the Pals you already own, and shows them as a
 breeding tree. Based on the original PalCalc by Tyler Camp.
 

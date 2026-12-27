@@ -163,8 +163,11 @@ search, and drops saved paths when its game data changes.
 
 ## Rusty PalCalc only
 
-- **Steam saves only.** Xbox and Game Pass saves can't be read. Use the original
-  PalCalc on Windows for those.
+- **Xbox / Game Pass saves are experimental.** They were tested with saves from 2024 to
+  January 2026, but not with one from Palworld 1.0 or later, one with Dimensional Pal
+  Storage, or a world big enough for the game to split it into several files. Saves from
+  an Xbox console work only after the Xbox app has downloaded them to a PC. If a save was
+  just written, close the game and wait a few minutes before loading it.
 - **Game data is only as new as this repository.** Pal, passive, and breeding data
   come from upstream's `db.json` and `breeding.json`. After a Palworld update, new
   Pals or passives appear only once that data has been synced here.

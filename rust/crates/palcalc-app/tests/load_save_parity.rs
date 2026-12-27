@@ -202,6 +202,7 @@ fn rust_choices(c: &Value, db: &GameData) -> Value {
         .iter()
         .map(|d| DetectedSave {
             world_folder: d["folder"].as_str().unwrap().to_owned(),
+            game_pass: false,
             label: d["label"].as_str().unwrap().to_owned(),
             last_modified: d["time"]
                 .as_u64()

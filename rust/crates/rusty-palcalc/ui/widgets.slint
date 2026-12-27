@@ -271,8 +271,9 @@ export component SaveDropDown inherits Rectangle {
                     }
                     row := TouchArea {
                         clicked => {
-                            popup.close();
+                            // Closing destroys the row, so the pick has to go first.
                             root.chosen(i);
+                            popup.close();
                         }
                     }
                 }
