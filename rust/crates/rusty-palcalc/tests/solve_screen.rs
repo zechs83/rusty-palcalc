@@ -204,6 +204,8 @@ fn solve_tab() {
     assert!(solve.get_avoid_philanthropist(), "so is the checkbox");
     assert_eq!(solve.get_readiness(), "Choose a species on the Target tab.");
 
+    // Anything the app still draws on its own would replace the made-up path below.
+    screen.advance(3000);
     // A long path must open a tall steps card. The card used to stay a few lines
     // high because its height sat on the layout inside the rectangle.
     let lines = (1..=40)
@@ -231,6 +233,37 @@ fn solve_tab() {
         inset <= 80,
         "the steps should start at the left of the card, inset {inset}px"
     );
+
+    // The box scrolls down to the last line of a long path. Only the last lines have much
+    // ink, so the screen gets brighter once they show.
+    let long = |name: &str| {
+        let last = vec!["M".repeat(80); 20].join("\n");
+        format!("{name}\n{}{last}", ".\n".repeat(150))
+    };
+    let bright = || {
+        assert!(solve.get_has_paths(), "the steps are on screen");
+        screen.advance(20);
+        screen.screenshot(&shot).unwrap();
+        let image = image::open(&shot).unwrap().into_rgb8();
+        image
+            .pixels()
+            .filter(|p| p.0.iter().all(|&c| c > 180))
+            .count()
+    };
+    solve.set_path_text(long("First").into());
+    let top = bright();
+    for _ in 0..40 {
+        screen.scroll(1000.0, 600.0, -120.0);
+    }
+    let bottom = bright();
+    assert!(
+        bottom > top + 3000,
+        "scrolled to the end: {top} to {bottom}"
+    );
+    // Another path starts at its first step again.
+    solve.set_path_text(long("Second").into());
+    let second = bright();
+    assert!(second < top + 1000, "back at the top: {top} and {second}");
 }
 
 fn is_card(pixel: image::Rgb<u8>) -> bool {

@@ -25,6 +25,11 @@ pub const CANCELED_OUTCOME: &str = "Search canceled. No breeding path was kept."
 pub const EMPTY_OUTCOME: &str = "No breeding path was found. Raise the breeding-step limit, allow a wild pal, or pick an easier target.";
 pub const RUNNING_NOTE: &str =
     "This search is still using the save, target, and settings from when you pressed Run.";
+/// Shown when the open card is waiting, and it or the settings changed since.
+pub const QUEUED_NOTE: &str = "This Target Pal is waiting with the target and settings it was added with. Press Update Queue to use the ones on screen.";
+/// Added to the outcome when the target was edited during its own search.
+pub const EDITED_TARGET_NOTE: &str =
+    "You changed this Target Pal during the search, so these paths are for how it was before.";
 pub const SELECT_A_PATH: &str = "Select a path to see each breeding step.";
 
 /// One surgery passive on the checklist. `index` is its place in the whole list.
@@ -49,7 +54,6 @@ pub struct SolveView {
     pub surgery_status: String,
     pub surgery_rows: Vec<SurgeryRow>,
     pub can_run: bool,
-    pub can_edit: bool,
 }
 
 /// What a search needs from the loaded world and the Target form.
@@ -62,9 +66,16 @@ pub struct SolveInputs<'a> {
     pub included: usize,
     pub target_summary: &'a str,
     pub target_valid: bool,
-    /// A search is running or paused, so the boxes are locked.
-    pub running: bool,
     pub cores: i32,
+}
+
+/// How many searches wait after the running one, for the Solve tab.
+pub fn waiting_note(waiting: usize) -> String {
+    match waiting {
+        0 => String::new(),
+        1 => "1 more search is waiting.".to_owned(),
+        n => format!("{n} more searches are waiting."),
+    }
 }
 
 /// The words for the boxes and the surgery list. `query` filters the surgery names.
@@ -111,8 +122,7 @@ pub fn view(
         surgery_help: surgery_help(),
         surgery_status,
         surgery_rows,
-        can_run: !inputs.running && inputs.has_save && inputs.target_valid && settings_valid,
-        can_edit: !inputs.running,
+        can_run: inputs.has_save && inputs.target_valid && settings_valid,
     }
 }
 
@@ -491,7 +501,6 @@ mod tests {
             included: 0,
             target_summary: "",
             target_valid: false,
-            running: false,
             cores: 4,
         };
         let shown = view(db, &remembered, &inputs, "");
@@ -500,7 +509,6 @@ mod tests {
             "Load a save and choose a target before running the solver."
         );
         assert!(!shown.can_run);
-        assert!(shown.can_edit);
         assert!(shown.settings_valid);
         assert!(
             shown
@@ -526,7 +534,6 @@ mod tests {
             included: 3,
             target_summary: "Looking for a Lamball.",
             target_valid: true,
-            running: false,
             cores: 8,
         };
         let shown = view(db, &remembered, &inputs, "");

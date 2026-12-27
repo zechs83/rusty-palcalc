@@ -45,7 +45,12 @@ pub fn world(root: &Path) -> String {
         .2
 }
 
+#[allow(dead_code)] // (not every test uses it)
 pub fn open(data: &Path, screen: &Screen) -> App {
+    open_with(data, screen, Background::Inline)
+}
+
+pub fn open_with(data: &Path, screen: &Screen, background: Background) -> App {
     let app = App::new(Options {
         data_folder: data.to_path_buf(),
         home: String::new(),
@@ -54,7 +59,7 @@ pub fn open(data: &Path, screen: &Screen) -> App {
         pick_csv: Arc::new(|| None),
         pick_save_zip: Arc::new(|_| None),
         pick_crash_log: Arc::new(|| None),
-        background: Background::Inline,
+        background,
         save_delay: SAVE_DELAY,
     })
     .unwrap();

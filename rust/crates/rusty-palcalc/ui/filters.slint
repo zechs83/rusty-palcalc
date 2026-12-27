@@ -41,8 +41,6 @@ export global Filters {
     in-out property <string> bred-query;
     in property <string> bred-status;
     in property <[PalCheckItem]> bred-pals;
-    // False while a search runs: solver, surgery, and Source Pals lock.
-    in property <bool> can-edit: true;
 
     // A guild's box (player -1) or a player's box.
     callback tree-clicked(guild: int, player: int);
@@ -88,7 +86,6 @@ export component PalChecklist inherits Card {
                 LineEdit {
                     min-height: root.fill-height ? 28px : 0px;
                     max-height: root.fill-height ? 28px : 1000px;
-                    enabled: Filters.can-edit;
                     placeholder-text: root.wild ? "Search wild pals" : "Search bred pals";
                     text <=> root.query;
                     accessible-label: root.wild ? "Search wild pals" : "Search bred pals";
@@ -102,7 +99,6 @@ export component PalChecklist inherits Card {
                         min-width: 96px;
                         min-height: root.fill-height ? 28px : 0px;
                         max-height: root.fill-height ? 28px : 1000px;
-                        enabled: Filters.can-edit;
                         clicked => { Filters.bulk(root.wild, 0); }
                     }
                     Button {
@@ -110,7 +106,6 @@ export component PalChecklist inherits Card {
                         min-width: 96px;
                         min-height: root.fill-height ? 28px : 0px;
                         max-height: root.fill-height ? 28px : 1000px;
-                        enabled: Filters.can-edit;
                         clicked => { Filters.bulk(root.wild, 1); }
                     }
                     Button {
@@ -118,7 +113,6 @@ export component PalChecklist inherits Card {
                         min-width: 140px;
                         min-height: root.fill-height ? 28px : 0px;
                         max-height: root.fill-height ? 28px : 1000px;
-                        enabled: Filters.can-edit;
                         clicked => { Filters.bulk(root.wild, 2); }
                     }
                 }
@@ -136,7 +130,6 @@ export component PalChecklist inherits Card {
                 padding-bottom: 2px;
                 padding-right: 12px;
                 Check {
-                    enabled: Filters.can-edit;
                     text: pal.display;
                     detail: pal.detail;
                     state: pal.allowed ? 1 : 0;
@@ -187,7 +180,6 @@ export component SourcePalsPanel inherits SourcePalsList {
     summary: Filters.summary;
     tree: Filters.tree;
     containers: Filters.containers;
-    enabled: Filters.can-edit;
     tree-clicked(guild, player) => { Filters.tree-clicked(guild, player); }
     container-clicked(index) => { Filters.container-clicked(index); }
 }
@@ -239,7 +231,6 @@ export component FiltersPage inherits Rectangle {
                                 padding-top: row.player < 0 ? 4px : 0;
                                 padding-right: 12px;
                                 Check {
-                                    enabled: Filters.can-edit;
                                     text: row.label;
                                     state: row.state;
                                     clicked => { Filters.tree-clicked(row.guild, row.player); }
@@ -261,7 +252,6 @@ export component FiltersPage inherits Rectangle {
                             text: "Turn a container off to exclude its pals from breeding. Counts follow the guild and player filter.";
                         }
                         for c[i] in Filters.containers: Check {
-                            enabled: Filters.can-edit;
                             text: c.label + "    " + c.count;
                             detail: c.hint;
                             state: c.included ? 1 : 0;

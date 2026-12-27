@@ -63,8 +63,6 @@ export global Target {
     in property <string> summary;
     in property <string> validation;
     in property <string> details;
-    // False while a search is running. The solver has to stop before these boxes change.
-    in property <bool> can-edit: true;
 
     // Which picker is open: 0 Pal, 1–4 Required, 5–8 Optional, 9–14 Attack Skills.
     callback picker-opened(which: int);
@@ -151,7 +149,6 @@ component SlotPair inherits HorizontalLayout {
     spacing: 6px;
     SearchDropDown {
         horizontal-stretch: 1;
-        enabled: Target.can-edit;
         text: root.left-text;
         warning-text: root.left-warning;
         placeholder: root.placeholder;
@@ -166,7 +163,6 @@ component SlotPair inherits HorizontalLayout {
     }
     SearchDropDown {
         horizontal-stretch: 1;
-        enabled: Target.can-edit;
         text: root.right-text;
         warning-text: root.right-warning;
         placeholder: root.placeholder;
@@ -183,7 +179,6 @@ component SlotPair inherits HorizontalLayout {
 
 // The shared Target editor: Pal, gender, skills, and minimum IVs. The Target tab
 // and the Breeding Dashboard both show this, bound to the same Target global.
-// While a search runs, `can-edit` is false and every box stays locked.
 export component TargetEditorForm inherits VerticalLayout {
     // For the dashboard pane: Gender takes only the room it needs.
     in property <bool> narrow: false;
@@ -197,7 +192,6 @@ export component TargetEditorForm inherits VerticalLayout {
             spacing: 4px;
             Text { text: "Pal"; font-weight: 600; }
             SearchDropDown {
-                enabled: Target.can-edit;
                 text: Target.species-query;
                 placeholder: "Search species";
                 items: Target.picker-items;
@@ -218,7 +212,6 @@ export component TargetEditorForm inherits VerticalLayout {
             spacing: 4px;
             Text { text: "Gender"; font-weight: 600; }
             ComboBox {
-                enabled: Target.can-edit;
                 model: ["Any", "Male", "Female"];
                 current-index: Target.gender-index;
                 accessible-label: "Gender";
@@ -251,13 +244,12 @@ export component TargetEditorForm inherits VerticalLayout {
                             }
                             Button {
                                 text: "Save as Preset";
-                                enabled: Target.can-edit && Target.can-save-preset;
+                                enabled: Target.can-save-preset;
                                 clicked => { Target.preset-save-new(); }
                                 Tooltip { text: @markdown("Save the required and optional passives chosen now as a new preset. Attack skills aren't saved."); }
                             }
                             Button {
                                 text: "Presets";
-                                enabled: Target.can-edit;
                                 accessible-label: "Passive Skill Presets";
                                 clicked => { Target.presets-show(); }
                             }
@@ -268,19 +260,16 @@ export component TargetEditorForm inherits VerticalLayout {
                             SkillTab {
                                 text: "Required";
                                 selected: Target.skills-tab == 0;
-                                enabled: Target.can-edit;
                                 clicked => { Target.skills-tab-picked(0); }
                             }
                             SkillTab {
                                 text: "Optional";
                                 selected: Target.skills-tab == 1;
-                                enabled: Target.can-edit;
                                 clicked => { Target.skills-tab-picked(1); }
                             }
                             SkillTab {
                                 text: "Attack Skills";
                                 selected: Target.skills-tab == 2;
-                                enabled: Target.can-edit;
                                 clicked => { Target.skills-tab-picked(2); }
                             }
                             Rectangle { horizontal-stretch: 1; }
@@ -288,7 +277,6 @@ export component TargetEditorForm inherits VerticalLayout {
                                 alignment: center;
                                 Button {
                                     text: "Reset";
-                                    enabled: Target.can-edit;
                                     accessible-label: "Reset skills";
                                     clicked => { Target.skills-reset(); }
                                     Tooltip { text: @markdown("Clear every required, optional, and attack skill."); }
@@ -407,7 +395,6 @@ export component TargetEditorForm inherits VerticalLayout {
                             }
                             Button {
                                 text: "Reset";
-                                enabled: Target.can-edit;
                                 accessible-label: "Reset minimum IVs";
                                 clicked => { Target.ivs-reset(); }
                                 Tooltip { text: @markdown("Clear the three minimum IV boxes."); }
@@ -424,7 +411,6 @@ export component TargetEditorForm inherits VerticalLayout {
                                 Text { text: "Min HP"; vertical-alignment: center; }
                                 LineEdit {
                                     width: 64px;
-                                    enabled: Target.can-edit;
                                     text <=> Target.min-hp;
                                     placeholder-text: "Any";
                                     accessible-label: "Minimum HP IV";
@@ -437,7 +423,6 @@ export component TargetEditorForm inherits VerticalLayout {
                                 Text { text: "Min ATK"; vertical-alignment: center; }
                                 LineEdit {
                                     width: 64px;
-                                    enabled: Target.can-edit;
                                     text <=> Target.min-attack;
                                     placeholder-text: "Any";
                                     accessible-label: "Minimum Attack IV";
@@ -450,7 +435,6 @@ export component TargetEditorForm inherits VerticalLayout {
                                 Text { text: "Min DEF"; vertical-alignment: center; }
                                 LineEdit {
                                     width: 64px;
-                                    enabled: Target.can-edit;
                                     text <=> Target.min-defense;
                                     placeholder-text: "Any";
                                     accessible-label: "Minimum Defense IV";
@@ -504,7 +488,6 @@ export component TargetPage inherits Rectangle {
                     }
                     Button {
                         text: "Reset All";
-                        enabled: Target.can-edit;
                         min-width: 72px;
                         clicked => { Target.reset(); }
                         Tooltip { text: @markdown("Clear the whole Target: Pal, gender, skills, and IVs."); }

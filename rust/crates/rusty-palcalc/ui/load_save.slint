@@ -41,8 +41,6 @@ export global LoadSave {
     in property <bool> can-edit-path: true;
     in property <bool> can-browse: true;
     in property <bool> can-load;
-    // False while a search is running, so Game Settings stay as they were at Run.
-    in property <bool> can-edit-settings: true;
     in property <string> load-label: "Load";
     in property <string> load-tip: "Read the chosen save.";
     // A problem with the files in data/.
@@ -201,7 +199,6 @@ export component GameSettingsForm inherits Card {
                 SettingLabel { text: "Breeding time (seconds)"; help: Help.breeding-time; horizontal-stretch: 1; }
                 LineEdit {
                     width: 120px;
-                    enabled: LoadSave.can-edit-settings;
                     text <=> LoadSave.breeding-seconds;
                     accessible-label: "Breeding time (seconds)";
                     edited(text) => { LoadSave.game-text-edited(0, text); }
@@ -211,7 +208,6 @@ export component GameSettingsForm inherits Card {
                 SettingLabel { text: "Massive egg incubation time (minutes)"; help: Help.massive-egg-incubation; }
                 LineEdit {
                     width: 120px;
-                    enabled: LoadSave.can-edit-settings;
                     text <=> LoadSave.incubation-minutes;
                     accessible-label: "Massive egg incubation time (minutes)";
                     edited(text) => { LoadSave.game-text-edited(1, text); }
@@ -220,7 +216,6 @@ export component GameSettingsForm inherits Card {
             Row {
                 SettingLabel { text: "Multiple breeding farms"; help: Help.multiple-breeding-farms; }
                 CheckBox {
-                    enabled: LoadSave.can-edit-settings;
                     checked <=> LoadSave.multiple-farms;
                     accessible-label: "Multiple breeding farms";
                     toggled => { LoadSave.farms-toggled(self.checked); }
@@ -232,7 +227,6 @@ export component GameSettingsForm inherits Card {
                     spacing: 6px;
                     LineEdit {
                         width: 56px;
-                        enabled: LoadSave.can-edit-settings;
                         text <=> LoadSave.palbox-width;
                         accessible-label: "Palbox tab width";
                         edited(text) => { LoadSave.game-text-edited(2, text); }
@@ -243,7 +237,6 @@ export component GameSettingsForm inherits Card {
                     }
                     LineEdit {
                         width: 56px;
-                        enabled: LoadSave.can-edit-settings;
                         text <=> LoadSave.palbox-height;
                         accessible-label: "Palbox tab height";
                         edited(text) => { LoadSave.game-text-edited(3, text); }
@@ -255,20 +248,17 @@ export component GameSettingsForm inherits Card {
             spacing: 6px;
             SettingLabel { text: "Breeding time (seconds)"; help: Help.breeding-time; }
             LineEdit {
-                enabled: LoadSave.can-edit-settings;
                 text <=> LoadSave.breeding-seconds;
                 accessible-label: "Breeding time (seconds)";
                 edited(text) => { LoadSave.game-text-edited(0, text); }
             }
             SettingLabel { text: "Massive egg incubation time (minutes)"; help: Help.massive-egg-incubation; }
             LineEdit {
-                enabled: LoadSave.can-edit-settings;
                 text <=> LoadSave.incubation-minutes;
                 accessible-label: "Massive egg incubation time (minutes)";
                 edited(text) => { LoadSave.game-text-edited(1, text); }
             }
             CheckBox {
-                enabled: LoadSave.can-edit-settings;
                 text: "Multiple breeding farms";
                 checked <=> LoadSave.multiple-farms;
                 accessible-label: "Multiple breeding farms";
@@ -280,7 +270,6 @@ export component GameSettingsForm inherits Card {
                 alignment: start;
                 LineEdit {
                     width: 56px;
-                    enabled: LoadSave.can-edit-settings;
                     text <=> LoadSave.palbox-width;
                     accessible-label: "Palbox tab width";
                     edited(text) => { LoadSave.game-text-edited(2, text); }
@@ -291,7 +280,6 @@ export component GameSettingsForm inherits Card {
                 }
                 LineEdit {
                     width: 56px;
-                    enabled: LoadSave.can-edit-settings;
                     text <=> LoadSave.palbox-height;
                     accessible-label: "Palbox tab height";
                     edited(text) => { LoadSave.game-text-edited(3, text); }

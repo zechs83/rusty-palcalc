@@ -21,6 +21,35 @@ pub const EMPTY_MESSAGE: &str = "Pick a Target Pal on the right and press Run. T
 /// Shown after the card that owned a running search is deleted.
 pub const SEARCH_STOPPED_DELETED: &str = "Search stopped because its Target Pal was deleted.";
 
+/// What a card says while its search runs or waits.
+pub const SEARCHING: &str = "Searching";
+pub const WAITING_CARD: &str = "Waiting";
+/// What a card says when its last search ended without paths.
+pub const ENDED_CANCELED: &str = "Canceled";
+pub const ENDED_EMPTY: &str = "No path found";
+pub const ENDED_ERROR: &str = "Stopped by an error";
+
+pub const CLOSE_TITLE: &str = "Close Rusty PalCalc?";
+pub const CLOSE_CONFIRM: &str = "Close";
+
+/// Asked when closing with a search running and `waiting` more in the queue.
+pub fn close_message(waiting: usize) -> String {
+    match waiting {
+        0 => "A search is still running. Closing stops it.".to_owned(),
+        1 => "A search is still running and 1 more is waiting. Closing stops them, and the queue isn't saved.".to_owned(),
+        n => format!("A search is still running and {n} more are waiting. Closing stops them, and the queue isn't saved."),
+    }
+}
+
+/// `state`, and whether the card was changed after its search was added.
+pub fn edited_since(state: &str, edited: bool) -> String {
+    if edited {
+        format!("{state} (edited since)")
+    } else {
+        state.to_owned()
+    }
+}
+
 pub const RESET_TITLE: &str = "Reset all settings?";
 pub const RESET_MESSAGE: &str = "This puts Game Settings, the solver and surgery settings, Filters (containers, allowed Pals, and guild and player checks), and Start here next time back to their defaults.\n\nYour Target Pals, their breeding paths, your Passive Skill Presets, and your recent saves are kept.";
 pub const RESET_CONFIRM: &str = "Reset settings";
@@ -238,18 +267,26 @@ impl TargetPals {
         }
     }
 
-    /// Before a search starts: make sure the editor has a card, then remember that card
-    /// as the search owner (C# `EnsureCardForCurrentTarget` + `_runningTargetId`).
-    pub fn search_started(&mut self, db: &GameData, editor: &TargetEditor, catalogs: &Catalogs) {
-        if editor.species.is_none() {
-            return;
-        }
+    /// Before a search is added: make sure the editor has a card, brought up to date
+    /// (C# `EnsureCardForCurrentTarget`). `None` without a Pal.
+    pub fn card_for_editor(
+        &mut self,
+        db: &GameData,
+        editor: &TargetEditor,
+        catalogs: &Catalogs,
+    ) -> Option<TargetPalCard> {
+        editor.species?;
         if self.selected.is_none() {
             self.add_from_editor(db, editor, catalogs);
         } else {
             self.remember_current(db, editor, catalogs);
         }
-        self.running_id = self.selected_id().map(str::to_owned);
+        self.selected_card().cloned()
+    }
+
+    /// Remembers which card the search now starting is for (C# `_runningTargetId`).
+    pub fn search_started(&mut self, card: &str) {
+        self.running_id = Some(card.to_owned());
     }
 
     /// After a search ends: paths belong to the card that started it. Returns that
@@ -737,7 +774,8 @@ mod tests {
         let mut editor = TargetEditor::default();
         editor.pick_species(&catalogs, lamball(&catalogs));
         list.editor_changed(db, &editor, &catalogs);
-        list.search_started(db, &editor, &catalogs);
+        let card = list.card_for_editor(db, &editor, &catalogs).unwrap();
+        list.search_started(&card.id);
         let owner = list.running_id.clone();
         list.new_target(db, &mut editor, &catalogs);
         assert!(list.search_is_for_another_target());
