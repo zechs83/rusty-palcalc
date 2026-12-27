@@ -1,4 +1,4 @@
-//! Compiles the .slint screens with Slint's dark Fluent style, and packs every Pal portrait
+//! Compiles the .slint screens with Slint's Fluent style, and packs every Pal portrait
 //! into the program so it stays a single file. For Windows it also embeds the icon and
 //! version details that Explorer shows for the .exe.
 
@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 
 fn main() {
-    let config = slint_build::CompilerConfiguration::new().with_style("fluent-dark".into());
+    let config = slint_build::CompilerConfiguration::new().with_style("fluent".into());
     slint_build::compile_with_config("ui/main.slint", config).expect("the .slint files compile");
 
     // The portraits live in the original WPF project, one <InternalName>.png each.

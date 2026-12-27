@@ -1,5 +1,6 @@
-// The Help menu in the tab bar, in the original's order: Debug Logging, Export Crash Log,
-// Check for Updates (shown but not working yet), and About. Rust (src/app.rs) answers
+// The Help menu in the tab bar: the colors (the original has them beside the menu), then the
+// original's order: Debug Logging, Export Crash Log, Check for Updates (shown but not
+// working yet), and About. Rust (src/app.rs) answers
 // the callbacks; palcalc-app's log_file and crash_log modules do the work.
 import { Button, Palette } from "std-widgets.slint";
 import { Theme, Check, InvalidText, Card } from "widgets.slint";
@@ -12,6 +13,7 @@ export global HelpMenu {
     // What the last Export Crash Log did, shown in a box until OK; red when it failed.
     in property <string> notice;
     in property <bool> notice-failed;
+    callback theme-picked(choice: int);
     callback debug-logging-toggled();
     callback export-crash-log();
     callback notice-closed();
@@ -48,6 +50,32 @@ export component MenuRow inherits Rectangle {
     }
 }
 
+// One of the colors in the Theme line.
+component ThemeOption inherits Rectangle {
+    in property <string> text;
+    in property <string> help;
+    in property <bool> selected;
+    callback clicked;
+
+    y: 4px;
+    width: 56px;
+    height: 28px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: root.selected ? Palette.accent-background : Palette.border;
+    background: root.selected || area.has-hover ? Palette.accent-background.transparentize(0.7) : transparent;
+    accessible-role: radio-button;
+    accessible-label: root.text;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+    Text { text: root.text; font-size: 12px; }
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        if root.help != "": Tooltip { text: @markdown("\{root.help}"); }
+    }
+}
+
 // The Help button and its menu, which opens below it, lined up on its right edge.
 export component HelpButton inherits Rectangle {
     width: button.preferred-width;
@@ -77,6 +105,18 @@ export component HelpButton inherits Rectangle {
             rows := VerticalLayout {
                 padding: 6px;
                 spacing: 2px;
+                HorizontalLayout {
+                    height: 36px;
+                    padding-left: 10px;
+                    spacing: 4px;
+                    Text { text: "Theme"; vertical-alignment: center; horizontal-stretch: 1; }
+                    for name[i] in ["Dark", "Light", "System"]: ThemeOption {
+                        text: name;
+                        selected: Theme.choice == i;
+                        help: i == 2 ? "Dark or light, whichever your desktop uses." : "";
+                        clicked => { HelpMenu.theme-picked(i); }
+                    }
+                }
                 Rectangle {
                     height: 32px;
                     Check {

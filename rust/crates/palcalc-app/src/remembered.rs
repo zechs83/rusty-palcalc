@@ -78,6 +78,38 @@ pub const CONTAINER_KEYS: [&str; 8] = [
     "expedition",
 ];
 
+/// The window's colors, chosen in the Help menu. Reset All Settings leaves it alone.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ThemeChoice {
+    #[default]
+    Dark,
+    Light,
+    /// Dark or light, whichever the desktop uses.
+    System,
+}
+
+impl ThemeChoice {
+    /// In the menu's order.
+    pub const ALL: [ThemeChoice; 3] = [ThemeChoice::Dark, ThemeChoice::Light, ThemeChoice::System];
+
+    fn from_saved(text: Option<&str>) -> ThemeChoice {
+        match text {
+            Some("light") => ThemeChoice::Light,
+            Some("system") => ThemeChoice::System,
+            _ => ThemeChoice::Dark,
+        }
+    }
+
+    /// Nothing is written for the default.
+    fn saved(self) -> Option<&'static str> {
+        match self {
+            ThemeChoice::Dark => None,
+            ThemeChoice::Light => Some("light"),
+            ThemeChoice::System => Some("system"),
+        }
+    }
+}
+
 /// Everything the app remembers between launches.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Remembered {
@@ -85,6 +117,7 @@ pub struct Remembered {
     pub start_on_dashboard: bool,
     /// "Group by type" in Search Passive Skills. Rusty PalCalc only.
     pub group_passives: bool,
+    pub theme: ThemeChoice,
     /// What the save box shows.
     pub save_path: String,
     /// The world folder loaded now; none until a save loads.
@@ -105,6 +138,7 @@ impl Remembered {
         Remembered {
             start_on_dashboard: false,
             group_passives: false,
+            theme: ThemeChoice::Dark,
             save_path: String::new(),
             world_folder: None,
             recent_saves: Vec::new(),
@@ -137,6 +171,7 @@ impl Remembered {
         if let Some(group) = s.group_passives {
             self.group_passives = group;
         }
+        self.theme = ThemeChoice::from_saved(s.theme.as_deref());
         if let Some(g) = &s.game_settings {
             let game = &mut self.game;
             if let Some(t) = &g.breeding_time_seconds {
@@ -395,6 +430,7 @@ impl Remembered {
             start_on_dashboard: Some(self.start_on_dashboard),
             // Written only when on, as avoid_philanthropist above.
             group_passives: self.group_passives.then_some(true),
+            theme: self.theme.saved().map(str::to_owned),
         }
     }
 

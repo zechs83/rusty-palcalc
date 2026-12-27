@@ -126,7 +126,7 @@ The **Target** tab starts empty every time. Each Target Pal card keeps its last 
 - **Xbox / Game Pass saves are experimental.** Steam and server saves are the well-tested ones.
 - **Rewritten in Rust.** The save reader and the breeding search are new Rust code. Tests check them against the original C# engine, so for the same save and settings they should give the same best path. See [rust/README.md](rust/README.md#c-vs-rust-differences) for the small differences.
 - **Stepped tabs plus a dashboard.** The original has one main window. Here, the first four tabs guide a new user, and the Breeding Dashboard works like the original's all-in-one layout.
-- **English only, dark theme only.** The original's translations are credited in About, but this program isn't translated yet.
+- **English only.** The original's translations are credited in About, but this program isn't translated yet.
 - **The Target tab starts empty.** Each Target Pal card's last paths are saved, as the original keeps solved trees.
 - **New windows start with the original's defaults:** up to 10 breeding steps, 1 wild Pal, 3 irrelevant passives on input Pals, no time limit, and every guild and player checked.
 
