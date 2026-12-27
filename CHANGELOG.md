@@ -8,7 +8,7 @@ What changed in each version of Rusty PalCalc, newest first.
   Write it for players, not programmers.
 -->
 
-## Unreleased
+## 0.1.0-beta.6 - Dec 27, 2026
 
 - **New Tools menu with Find All Breedable.** It lists every Pal you can breed from the ones you own, grouped by how many breeding steps it takes, with the parents to use and where they are. It has its own Source Pals boxes, so you can try other choices without changing your Filters. The Run button turns orange when your changes aren't in the results yet, and a search shows only the Pals that match.
 - **Combos By Child**, also in the Tools menu. Pick a Pal to see every pair of parents that breeds it: the pairs you can breed now, the ones missing a parent, and whether that parent can be bred or has to be caught. Sort the pairs by IVs, name, or Philanthropist.
