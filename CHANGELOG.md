@@ -14,7 +14,7 @@ What changed in each version of Rusty PalCalc, newest first.
 - **Search for several Target Pals in a row.** While a search runs, Run becomes **Add to Queue**, and **Queue All** on the Breeding Dashboard adds every Target Pal. The queue is listed under your Target Pals, where you can reorder it, remove searches, or clear it. Each search uses the target and settings it was added with. Closing the program with searches left asks first; the queue isn't saved.
 - A search that finds no path now says so in amber, with what to try, instead of leaving "No breeding path yet" on the dashboard.
 - Fixed the breeding steps on the Solve tab not scrolling, which hid the end of long paths and long lines. **View in Breeding Dashboard** is now beside the heading.
-- **Faster searches.** Hard searches take about 40% less time, with the same results. The program is also a little smaller.
+- **Faster searches.** In our limited testing, hard searches took about 40% less time, with the same results. The program is also a little smaller.
 
 ## 0.1.0-beta.6 - Dec 27, 2026
 
