@@ -21,6 +21,8 @@ use std::path::{Path, PathBuf};
 use palcalc_savegame::{WorldFiles, game_pass};
 use zip::write::SimpleFileOptions;
 
+use crate::save_export;
+
 /// The file name the save dialog suggests.
 pub const DEFAULT_FILE_NAME: &str = "CRASHLOG.zip";
 
@@ -81,26 +83,11 @@ pub fn entries(data_folder: &Path, saves: &[PathBuf], skip: &Path) -> Vec<Entry>
                 }
             }
         } else {
-            let files = WorldFiles::find(save);
-            let mut add = |name: &str, parts: Vec<PathBuf>| {
-                let single = parts.len() == 1;
-                for (n, path) in parts.into_iter().enumerate() {
-                    let name = if single {
-                        format!("{prefix}/{name}.sav")
-                    } else {
-                        format!("{prefix}/{name}-{n}.sav")
-                    };
-                    out.push(Entry { name, path });
-                }
-            };
-            add("Level", files.level);
-            add("LevelMeta", files.level_meta);
-            add("LocalData", files.local_data);
-            add("WorldOption", files.world_option);
-            for player in files.players {
-                add(&format!("Players/{}", player.stem), player.files);
-                add(&format!("Players/{}_dps", player.stem), player.dps);
-            }
+            let files = save_export::entries(WorldFiles::find(save));
+            out.extend(files.into_iter().map(|e| Entry {
+                name: format!("{prefix}/{}", e.name),
+                ..e
+            }));
             if !save.is_dir()
                 && let Some(account) = save.parent()
                 && game_pass::is_account_folder(account)
@@ -117,16 +104,25 @@ pub fn entries(data_folder: &Path, saves: &[PathBuf], skip: &Path) -> Vec<Entry>
     out
 }
 
-/// Writes the ZIP to `out` (replacing it), compressed. A file that can't be read is left
-/// out; a ZIP that can't be written is an error, and nothing half-written is left.
-pub fn write_zip(out: &Path, entries: &[Entry]) -> io::Result<()> {
+/// What [`write_zip`] does with a file it can't open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unreadable {
+    LeaveOut,
+    Fail,
+}
+
+/// Writes the ZIP to `out` (replacing it), compressed. A ZIP that can't be written is an
+/// error, and nothing half-written is left.
+pub fn write_zip(out: &Path, entries: &[Entry], unreadable: Unreadable) -> io::Result<()> {
     let result = (|| {
         let mut zip = zip::ZipWriter::new(File::create(out)?);
         let options =
             SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         for entry in entries {
-            let Ok(mut file) = File::open(&entry.path) else {
-                continue;
+            let mut file = match File::open(&entry.path) {
+                Ok(file) => file,
+                Err(e) if unreadable == Unreadable::Fail => return Err(e),
+                Err(_) => continue,
             };
             zip.start_file(entry.name.as_str(), options)
                 .map_err(io::Error::other)?;
@@ -270,7 +266,7 @@ mod tests {
         std::fs::write(root.join("data/log.txt"), "hello").unwrap();
         let out = root.join("out.zip");
         let list = entries(&root.join("data"), &[], &out);
-        write_zip(&out, &list).unwrap();
+        write_zip(&out, &list, Unreadable::LeaveOut).unwrap();
         let mut zip = zip::ZipArchive::new(File::open(&out).unwrap()).unwrap();
         assert_eq!(zip.len(), 2);
         let mut text = String::new();
@@ -279,7 +275,7 @@ mod tests {
 
         // A folder that isn't there: an error, and no file left behind.
         let missing = root.join("missing/out.zip");
-        assert!(write_zip(&missing, &list).is_err());
+        assert!(write_zip(&missing, &list, Unreadable::LeaveOut).is_err());
         assert!(!missing.exists());
         let _ = std::fs::remove_dir_all(&root);
     }

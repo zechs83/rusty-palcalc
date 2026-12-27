@@ -72,8 +72,10 @@ export global LoadSave {
     in property <string> missing-files;
     in property <string> world-folder;
     in property <string> modified-line;
-    // Export Save CSV, and what the last export did (red when it failed).
+    // The two Export buttons, and what the last export did (red when it failed).
     in property <bool> can-export;
+    // Export Save is running.
+    in property <bool> exporting;
     in property <string> export-note;
     in property <bool> export-failed;
 
@@ -87,6 +89,7 @@ export global LoadSave {
     callback browse();
     callback load();
     callback export-csv();
+    callback export-save();
     // A Game Settings box changed: 0 breeding, 1 incubation, 2 Palbox width, 3 height.
     callback game-text-edited(which: int, text: string);
     callback farms-toggled(checked: bool);
@@ -124,6 +127,14 @@ component PalColumns inherits HorizontalLayout {
     Cell { horizontal-stretch: 2; min-width: 60px; preferred-width: 60px; text: root.item.location; color: root.header ? Theme.muted : Palette.foreground; font-weight: root.header ? 600 : 400; }
 }
 
+// Export Save, shared by this tab and the dashboard's Save pane.
+export component ExportSaveButton inherits Button {
+    text: LoadSave.exporting ? "Exporting…" : "Export Save";
+    enabled: LoadSave.can-export && !LoadSave.exporting;
+    clicked => { LoadSave.export-save(); }
+    Tooltip { text: @markdown("Saves a copy of your save files as a ZIP, to share or keep. It includes everyone in the world."); }
+}
+
 // Export Save CSV, shared by this tab and the dashboard's Save pane.
 export component ExportCsvButton inherits Button {
     text: "Export Save CSV";
@@ -132,7 +143,6 @@ export component ExportCsvButton inherits Button {
     Tooltip { text: @markdown("Exports all pals in your save file to a CSV spreadsheet."); }
 }
 
-// What the last export did; red when it failed.
 // Detected Players: each player and whether their player file and Dimensional Pal
 // Storage file are in the save, as the original's save page lists them.
 component DetectedPlayers inherits VerticalLayout {
@@ -157,7 +167,8 @@ component DetectedPlayers inherits VerticalLayout {
     }
 }
 
-export component ExportCsvNote inherits Text {
+// What the last export did; red when it failed.
+export component ExportNote inherits Text {
     text: LoadSave.export-note;
     color: LoadSave.export-failed ? Theme.invalid : Theme.muted;
     wrap: word-wrap;
@@ -414,8 +425,9 @@ export component LoadSavePage inherits Rectangle {
                             padding-top: 8px;
                             spacing: 12px;
                             alignment: start;
+                            ExportSaveButton { }
                             ExportCsvButton { }
-                            ExportCsvNote { vertical-alignment: center; }
+                            ExportNote { vertical-alignment: center; }
                         }
                     }
                 }

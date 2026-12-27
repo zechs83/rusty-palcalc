@@ -12,6 +12,7 @@ What changed in each version of Rusty PalCalc, newest first.
 
 - **Export Save CSV** files open better in Excel. Names with non-English letters show properly, and on Windows the values are separated the way your region setting expects, so they land in their own columns in regions that use semicolons.
 - If the CSV file is still open in another program such as Excel, the message now says to close it and try again.
+- **New Export Save button**, beside Export Save CSV. It puts a copy of your save files in a ZIP, to share or keep. An Xbox / Game Pass save comes out as an ordinary save folder.
 
 ## 0.1.0-beta.5 - Dec 26, 2026
 
