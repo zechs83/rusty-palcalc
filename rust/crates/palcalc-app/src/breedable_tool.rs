@@ -4,7 +4,7 @@
 
 use palcalc_data::{GameData, PalIdx, PassiveRef};
 use palcalc_savegame::{PalInstance, WorldContents};
-use palcalc_solver::breedable::{Entry, IvRanges, OwnedPal, breedable};
+use palcalc_solver::breedable::{Breedable, Entry, IvRanges, OwnedPal, breedable};
 
 use crate::clean;
 use crate::csv_export::{english, owner_text};
@@ -21,6 +21,8 @@ pub struct OwnedCard {
     /// "Owned by …", or empty (Global Palbox).
     pub owner: String,
     pub place: String,
+    /// HP, ATK, DEF.
+    pub ivs: [String; 3],
     /// Name, gender, IVs, and place, one per line, for the tooltip.
     pub details: String,
 }
@@ -74,27 +76,49 @@ pub fn owned_pal(db: &GameData, p: &PalInstance) -> OwnedPal {
     }
 }
 
-/// Runs the tool on the Pals at `places` (in `world.pals`): Already Owned, one group for
-/// each number of steps, then Not Reachable. Empty groups are left out.
-pub fn run(
-    db: &GameData,
-    world: &WorldContents,
-    places: &[usize],
-    grids: &Grids,
-    use_gender_reversers: bool,
-) -> Vec<Group> {
-    let owned: Vec<OwnedPal> = places
-        .iter()
-        .map(|&i| owned_pal(db, &world.pals[i]))
-        .collect();
-    let found = breedable(db, &owned, use_gender_reversers);
-    let text = Texts {
-        db,
-        world,
-        places,
-        grids,
-    };
+/// The chosen Pals and what can be bred from them: the slow part of both tools, kept so
+/// Combos By Child can answer for another child without doing it again.
+pub struct Prepared {
+    pub(crate) db: &'static GameData,
+    world: WorldContents,
+    /// The chosen Pals, in `world.pals`.
+    places: Vec<usize>,
+    grids: Grids,
+    pub(crate) use_gender_reversers: bool,
+    /// The Pals at `places`, in that order, as the calculators take them.
+    pub(crate) owned: Vec<OwnedPal>,
+    pub(crate) found: Breedable,
+}
 
+impl Prepared {
+    pub fn new(
+        db: &'static GameData,
+        world: WorldContents,
+        places: Vec<usize>,
+        grids: Grids,
+        use_gender_reversers: bool,
+    ) -> Prepared {
+        let owned: Vec<OwnedPal> = places
+            .iter()
+            .map(|&i| owned_pal(db, &world.pals[i]))
+            .collect();
+        let found = breedable(db, &owned, use_gender_reversers);
+        Prepared {
+            db,
+            world,
+            places,
+            grids,
+            use_gender_reversers,
+            owned,
+            found,
+        }
+    }
+}
+
+/// Find All Breedable's answer: Already Owned, one group for each number of steps, then
+/// Not Reachable. Empty groups are left out.
+pub fn groups(text: &Prepared) -> Vec<Group> {
+    let (db, found) = (text.db, &text.found);
     let mut groups: Vec<Group> = Vec::new();
     for entries in found.entries.chunk_by(|a, b| a.steps == b.steps) {
         let n = entries.len();
@@ -126,14 +150,7 @@ pub fn run(
     groups
 }
 
-struct Texts<'a> {
-    db: &'a GameData,
-    world: &'a WorldContents,
-    places: &'a [usize],
-    grids: &'a Grids,
-}
-
-impl Texts<'_> {
+impl Prepared {
     fn card(&self, entry: &Entry) -> Card {
         Card {
             name: self.name(entry.pal),
@@ -157,18 +174,18 @@ impl Texts<'_> {
         }
     }
 
-    fn name(&self, pal: PalIdx) -> String {
+    pub(crate) fn name(&self, pal: PalIdx) -> String {
         let info = self.db.pal(pal);
         clean(&english(&info.localized_names, &info.name))
     }
 
     /// `i` is a place in the list given to the calculator.
-    fn owned(&self, i: usize) -> OwnedCard {
-        let pal = &self.world.pals[self.places[i]];
-        let owner = owner_text(self.world, pal)
+    pub(crate) fn owned(&self, i: usize) -> OwnedCard {
+        let pal = self.instance(i);
+        let owner = owner_text(&self.world, pal)
             .map(|o| format!("Owned by {o}"))
             .unwrap_or_default();
-        let place = format_tree_location(&pal.location, self.grids);
+        let place = format_tree_location(&pal.location, &self.grids);
         let gender_symbol = gender_symbol(pal.gender);
         let mut details = vec![
             format!("{} {gender_symbol}", self.name(pal.pal)),
@@ -183,12 +200,18 @@ impl Texts<'_> {
             gender_symbol,
             owner,
             place,
+            ivs: [pal.iv_hp, pal.iv_shot, pal.iv_defense].map(|iv| iv.to_string()),
             details: details.join("\n\n"),
         }
     }
+
+    /// The save's record of the Pal at `i` in the list given to the calculator.
+    pub(crate) fn instance(&self, i: usize) -> &PalInstance {
+        &self.world.pals[self.places[i]]
+    }
 }
 
-fn iv_texts(ivs: IvRanges) -> [String; 3] {
+pub(crate) fn iv_texts(ivs: IvRanges) -> [String; 3] {
     ivs.map(|(min, max)| {
         if min == max {
             min.to_string()
@@ -230,6 +253,16 @@ mod tests {
         }
     }
 
+    fn run(db: &'static GameData, world: WorldContents, places: &[usize]) -> Vec<Group> {
+        groups(&Prepared::new(
+            db,
+            world,
+            places.to_vec(),
+            Grids::default(),
+            false,
+        ))
+    }
+
     #[test]
     fn groups_and_cards() {
         let db = GameData::embedded();
@@ -243,7 +276,7 @@ mod tests {
             ],
             ..Default::default()
         };
-        let groups = run(db, &world, &[1, 2, 3], &Grids::default(), false);
+        let groups = run(db, world, &[1, 2, 3]);
         assert_eq!(groups[0].title, "Already Owned (2)");
         let lamball = groups[0].cards.iter().find(|c| c.name == "Lamball");
         let lamball = lamball.expect("Lamball is owned");
@@ -279,13 +312,7 @@ mod tests {
 
     #[test]
     fn no_pals() {
-        let groups = run(
-            GameData::embedded(),
-            &WorldContents::default(),
-            &[],
-            &Grids::default(),
-            true,
-        );
+        let groups = run(GameData::embedded(), WorldContents::default(), &[]);
         assert_eq!(groups.len(), 1);
         assert!(groups[0].title.starts_with("Not Reachable ("));
     }

@@ -1,9 +1,11 @@
-// The Tools menu and its window, Find All Breedable: every Pal that can be bred from the
-// chosen ones, grouped by breeding steps. The window works on its own copy of the Source
+// The Tools menu and its window, which shows one of two tools: Find All Breedable (every
+// Pal that can be bred from the chosen ones, by breeding steps) or Combos By Child (every
+// pair of parents that breeds one Pal). The window works on its own copy of the Source
 // Pals and Gender Reversers boxes, so changing them here doesn't touch the Filters tab or
-// a search. Rust fills Tools (src/app.rs) from palcalc-app's breedable_tool module.
-import { Button, LineEdit, ScrollView, Palette } from "std-widgets.slint";
-import { Theme, MutedText, Panel, Check } from "widgets.slint";
+// a search. Rust fills Tools (src/app.rs) from palcalc-app's breedable_tool and
+// combos_tool modules.
+import { Button, ComboBox, LineEdit, ScrollView, Palette } from "std-widgets.slint";
+import { Theme, MutedText, Panel, Check, SearchDropDown, DropItem, RankIcon } from "widgets.slint";
 import { TreeRowItem, ContainerItem, SourcePalsList } from "filters.slint";
 import { MenuRow } from "help_menu.slint";
 import { SolveHelp } from "solve.slint";
@@ -31,17 +33,50 @@ export struct BreedableCardItem {
     owned: ToolPalItem,
 }
 
-export struct BreedableGroupItem {
+// One parent on a Combos By Child card.
+export struct ComboParentItem {
+    pal: ToolPalItem,
+    portrait: image,
+    needs-reverser: bool,
+    // It has Philanthropist, with this rank.
+    faster: bool,
+    faster-rank: int,
+    // Three lines: HP, ATK, DEF. Empty when it isn't owned.
+    ivs: string,
+    // How to get one that isn't owned.
+    hint: string,
+}
+
+export struct ComboCardItem {
+    parent1: ComboParentItem,
+    parent2: ComboParentItem,
+    // What the child can have, when both parents are owned.
+    child-ivs: string,
+}
+
+// A group has `cards` in Find All Breedable and `combos` in Combos By Child.
+export struct ToolGroupItem {
     title: string,
     highlighted: bool,
     // Its cards show two parents, so they're wider.
     bred: bool,
     cards: [BreedableCardItem],
+    combos: [ComboCardItem],
 }
 
 export global Tools {
     in property <bool> can-open;
     in property <bool> visible;
+    // Combos By Child is showing, not Find All Breedable.
+    in property <bool> by-child;
+    // Shown in place of the groups: no Pal is chosen yet.
+    in property <string> message;
+    // Combos By Child's boxes.
+    in property <string> child;
+    in property <[DropItem]> child-items;
+    in property <bool> child-open;
+    in property <[string]> sorts;
+    in property <int> sort;
     // The answer is being worked out.
     in property <bool> working;
     in property <string> query;
@@ -50,8 +85,15 @@ export global Tools {
     in property <string> summary;
     in property <[TreeRowItem]> tree;
     in property <[ContainerItem]> containers;
-    in property <[BreedableGroupItem]> groups;
+    in property <[ToolGroupItem]> groups;
     callback open-breedable();
+    callback open-combos();
+    callback child-opened();
+    callback child-searched(text: string);
+    callback child-picked(index: int);
+    callback child-cleared();
+    callback child-dismissed();
+    callback sort-picked(index: int);
     callback close();
     callback run();
     callback searched(text: string);
@@ -96,6 +138,12 @@ export component ToolsButton inherits Rectangle {
                     help: "See every Pal you can breed from the ones you own, and how many steps it takes.";
                     clicked => { Tools.open-breedable(); }
                 }
+                MenuRow {
+                    text: "Combos By Child";
+                    enabled: Tools.can-open;
+                    help: "Pick a Pal to see every pair of parents that breeds it, and which of them you own.";
+                    clicked => { Tools.open-combos(); }
+                }
             }
         }
     }
@@ -137,6 +185,21 @@ component ParentView inherits Rectangle {
     if root.pal.details != "": Tooltip { text: @markdown("\{root.pal.details}"); }
 }
 
+component Portrait inherits Rectangle {
+    in property <image> picture;
+    height: self.width;
+    border-radius: self.width / 2;
+    border-width: 1px;
+    border-color: Palette.border;
+    clip: true;
+    Image {
+        width: 100%;
+        height: 100%;
+        source: root.picture;
+        image-fit: contain;
+    }
+}
+
 component BreedableCard inherits Rectangle {
     in property <BreedableCardItem> card;
     border-radius: 10px;
@@ -148,19 +211,9 @@ component BreedableCard inherits Rectangle {
         spacing: 8px;
         VerticalLayout {
             alignment: start;
-            Rectangle {
+            Portrait {
                 width: 50px;
-                height: 50px;
-                border-radius: 25px;
-                border-width: 1px;
-                border-color: Palette.border;
-                clip: true;
-                Image {
-                    width: 100%;
-                    height: 100%;
-                    source: root.card.portrait;
-                    image-fit: contain;
-                }
+                picture: root.card.portrait;
             }
         }
         name-side := Rectangle {
@@ -191,12 +244,105 @@ component BreedableCard inherits Rectangle {
     }
 }
 
-export component BreedableOverlay inherits Panel {
-    title: "Find All Breedable";
-    panel-width: 1420px;
-    panel-height: 840px;
-    close => { Tools.close(); }
-    escaped => { Tools.close(); }
+component ComboParentView inherits Rectangle {
+    in property <ComboParentItem> parent-pal;
+    HorizontalLayout {
+        spacing: 6px;
+        VerticalLayout {
+            alignment: start;
+            Portrait {
+                width: 40px;
+                picture: root.parent-pal.portrait;
+            }
+        }
+        VerticalLayout {
+            alignment: start;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: 3px;
+                alignment: start;
+                Text {
+                    text: root.parent-pal.pal.name;
+                    font-size: 12px;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                if root.parent-pal.pal.gender != "": Text {
+                    text: root.parent-pal.pal.gender;
+                    font-size: 12px;
+                }
+                if root.parent-pal.needs-reverser: Text {
+                    text: "⇄";
+                    font-size: 12px;
+                }
+                if root.parent-pal.faster: RankIcon {
+                    width: 14px;
+                    height: 14px;
+                    rank: root.parent-pal.faster-rank;
+                }
+            }
+            if Tools.show-ivs && root.parent-pal.ivs != "": SmallText { text: root.parent-pal.ivs; }
+            if root.parent-pal.hint != "": SmallText {
+                text: root.parent-pal.hint;
+                color: Theme.muted;
+            }
+            if root.parent-pal.pal.place != "": PalPlace { pal: root.parent-pal.pal; }
+        }
+    }
+    if root.parent-pal.pal.details != "": Tooltip { text: @markdown("\{root.parent-pal.pal.details}"); }
+}
+
+component ComboCard inherits Rectangle {
+    in property <ComboCardItem> card;
+    border-radius: 10px;
+    border-width: 2px;
+    border-color: Palette.border;
+    background: Palette.alternate-background;
+    HorizontalLayout {
+        padding: 9px;
+        spacing: 8px;
+        ComboParentView {
+            // Both parents get the same width, whatever their names.
+            horizontal-stretch: 1;
+            min-width: 0;
+            preferred-width: 0;
+            parent-pal: root.card.parent1;
+        }
+        ComboParentView {
+            // Both parents get the same width, whatever their names.
+            horizontal-stretch: 1;
+            min-width: 0;
+            preferred-width: 0;
+            parent-pal: root.card.parent2;
+        }
+        if Tools.show-ivs && root.card.child-ivs != "": VerticalLayout {
+            alignment: start;
+            Text {
+                text: "Child";
+                font-size: 12px;
+                font-weight: 600;
+            }
+            SmallText { text: root.card.child-ivs; }
+        }
+    }
+}
+
+// Find All Breedable's search box.
+component SearchPals inherits HorizontalLayout {
+    alignment: start;
+    spacing: 12px;
+    Text {
+        text: "Search";
+        horizontal-stretch: 0;
+        vertical-alignment: center;
+    }
+    search := LineEdit {
+        width: 280px;
+        text: Tools.query;
+        placeholder-text: "Pal name";
+        accessible-label: "Search Pals";
+        edited(value) => { Tools.searched(value); }
+    }
     // The Tools menu gives the keyboard back to its button as it closes, which is after
     // this window opens, so the search box takes it a moment later.
     Timer {
@@ -207,19 +353,63 @@ export component BreedableOverlay inherits Panel {
             search.focus();
         }
     }
+}
+
+// Combos By Child's boxes.
+component ChooseChild inherits HorizontalLayout {
+    alignment: start;
+    spacing: 12px;
+    Text {
+        text: "Child";
+        horizontal-stretch: 0;
+        vertical-alignment: center;
+    }
+    child := SearchDropDown {
+        width: 280px;
+        text: Tools.child;
+        placeholder: "Choose a Pal";
+        items: Tools.child-items;
+        accessible-name: "Child";
+        active: Tools.child-open;
+        opened => { Tools.child-opened(); }
+        searched(text) => { Tools.child-searched(text); }
+        picked(index) => { Tools.child-picked(index); }
+        cleared => { Tools.child-cleared(); }
+        dismissed => { Tools.child-dismissed(); }
+    }
+    Text {
+        text: "Sort";
+        horizontal-stretch: 0;
+        vertical-alignment: center;
+    }
+    ComboBox {
+        width: 190px;
+        model: Tools.sorts;
+        current-index: Tools.sort;
+        accessible-label: "Sort";
+        selected => { Tools.sort-picked(self.current-index); }
+    }
+    // (see SearchPals)
+    Timer {
+        interval: 10ms;
+        running: true;
+        triggered => {
+            self.running = false;
+            child.focus();
+        }
+    }
+}
+
+export component ToolOverlay inherits Panel {
+    title: Tools.by-child ? "Combos By Child" : "Find All Breedable";
+    panel-width: 1420px;
+    panel-height: 840px;
+    close => { Tools.close(); }
+    escaped => { Tools.close(); }
     HorizontalLayout {
         spacing: 12px;
-        Text {
-            text: "Search";
-            vertical-alignment: center;
-        }
-        search := LineEdit {
-            max-width: 280px;
-            text: Tools.query;
-            placeholder-text: "Pal name";
-            accessible-label: "Search Pals";
-            edited(value) => { Tools.searched(value); }
-        }
+        if !Tools.by-child: SearchPals { }
+        if Tools.by-child: ChooseChild { }
         Rectangle { }
         Check {
             horizontal-stretch: 0;
@@ -247,7 +437,7 @@ export component BreedableOverlay inherits Panel {
         spacing: 12px;
         // The groups; a click scrolls to one.
         VerticalLayout {
-            width: 160px;
+            width: Tools.by-child ? 220px : 160px;
             alignment: start;
             spacing: 2px;
             for group[i] in Tools.groups: contents-row := Rectangle {
@@ -280,15 +470,15 @@ export component BreedableOverlay inherits Panel {
             border-color: Theme.card-border;
             border-radius: 6px;
             clip: true;
-            if Tools.working: MutedText {
-                text: "Working…";
+            if Tools.working || Tools.message != "": MutedText {
+                text: Tools.working ? "Working…" : Tools.message;
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
             list := ScrollView {
                 // The group to scroll to; each group watches for its own number.
                 in-out property <int> go-to: -1;
-                visible: !Tools.working;
+                visible: !Tools.working && Tools.message == "";
                 VerticalLayout {
                     width: list.visible-width;
                     alignment: start;
@@ -297,10 +487,12 @@ export component BreedableOverlay inherits Panel {
                     padding: 10px;
                     spacing: 14px;
                     for group[i] in Tools.groups: section := VerticalLayout {
-                        // Cards fill the width: bred ones at least 380px, the others 185px.
+                        property <int> count: group.cards.length + group.combos.length;
+                        // Cards fill the width: ones with two parents at least 380px, the others 185px.
                         property <int> columns: max(1, floor((self.width + 10px) / (group.bred ? 390px : 195px)));
                         property <length> card-width: (self.width + 10px) / self.columns - 10px;
-                        property <length> card-height: group.bred ? 122px : Tools.show-ivs ? 116px : 72px;
+                        property <length> card-height: Tools.by-child ? (Tools.show-ivs ? 108px : 72px)
+                            : group.bred ? 122px : Tools.show-ivs ? 116px : 72px;
                         property <bool> wanted: list.go-to == i;
                         changed wanted => {
                             if self.wanted {
@@ -315,13 +507,20 @@ export component BreedableOverlay inherits Panel {
                             font-weight: 600;
                         }
                         Rectangle {
-                            height: ceil(group.cards.length / section.columns) * (section.card-height + 10px) - 10px;
+                            height: ceil(section.count / section.columns) * (section.card-height + 10px) - 10px;
                             for card[k] in group.cards: BreedableCard {
                                 x: Math.mod(k, section.columns) * (section.card-width + 10px);
                                 y: floor(k / section.columns) * (section.card-height + 10px);
                                 width: section.card-width;
                                 height: section.card-height;
                                 card: card;
+                            }
+                            for combo[k] in group.combos: ComboCard {
+                                x: Math.mod(k, section.columns) * (section.card-width + 10px);
+                                y: floor(k / section.columns) * (section.card-height + 10px);
+                                width: section.card-width;
+                                height: section.card-height;
+                                card: combo;
                             }
                         }
                     }
