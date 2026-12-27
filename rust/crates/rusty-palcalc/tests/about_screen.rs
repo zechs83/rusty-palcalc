@@ -41,7 +41,7 @@ fn about_and_licenses() {
     let about = app.ui.global::<About>();
     assert!(!about.get_visible());
     assert_eq!(about.get_title(), "Rusty PalCalc");
-    assert_eq!(about.get_version_label(), "Version 0.1.0-beta.5");
+    assert_eq!(about.get_version_label(), "Version 0.1.0-beta.6");
     assert_eq!(about.get_edition_author(), "by zechs83");
     assert_eq!(
         about.get_author(),
