@@ -31,6 +31,7 @@ pub mod protocol;
 pub mod prune;
 pub mod search;
 pub mod solve;
+pub mod step_time;
 pub mod ticks;
 
 use std::ffi::{CStr, CString, c_char, c_void};

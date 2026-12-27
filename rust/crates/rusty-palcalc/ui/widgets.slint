@@ -787,10 +787,12 @@ export component Panel inherits Rectangle {
     in property <length> panel-height;
     callback close();
     callback escaped();
+    // For a window without a text box to start in.
+    public function take-focus() { focus-box.take-focus(); }
 
     background: #000a;
     TouchArea { }
-    ModalFocus {
+    focus-box := ModalFocus {
         escaped => { root.escaped(); }
         Card {
             width: min(root.panel-width, parent.width - 40px);

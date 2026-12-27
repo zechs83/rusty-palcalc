@@ -12,6 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use palcalc_data::GameData;
 use palcalc_savegame::PalInstance;
 use palcalc_solver::native::{Solution, Step, StepKind};
+use palcalc_solver::protocol::GameSettings;
 use serde::{Deserialize, Serialize};
 
 use crate::location::Grids;
@@ -38,6 +39,10 @@ pub struct SavedPaths {
     pub status: String,
     pub elapsed: String,
     pub grids: Grids,
+    /// The game settings the search used, to explain its times. Missing from files
+    /// written before there was an explanation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game: Option<GameSettings>,
     pub solution: Solution,
     /// The owned Pals the paths use; `solution`'s owned steps point into this list.
     pub pals: Vec<PalInstance>,

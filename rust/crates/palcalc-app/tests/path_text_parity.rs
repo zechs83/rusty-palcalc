@@ -27,6 +27,7 @@ use palcalc_data::{AttackRef, GameData, Gender, PalIdx, PassiveRef};
 use palcalc_savegame::{LocationType, PalInstance, PalLocation};
 use palcalc_solver::native::{Quiet, SearchSettings, SearchTarget, Solution, SolverData, StepKind};
 use palcalc_solver::protocol::{GameSettings, SpecialCakePolicy};
+use palcalc_solver::step_time::StepTime;
 use palcalc_solver::ticks::Ticks;
 use serde_json::{Value, json};
 
@@ -515,6 +516,53 @@ fn coverage(searched: &[Searched]) -> [usize; 6] {
         }
     }
     seen
+}
+
+/// Every bred and wild step of made-up paths can be explained, with parts that add up to
+/// the time the search found (`step_time` returns nothing otherwise). Needs no C#.
+#[test]
+fn step_times_add_up() {
+    let db = GameData::embedded();
+    let native = SolverData::new(db).unwrap();
+    let mut rng = Rng(0x71_4E5);
+    let (mut bred, mut wild, mut gendered, mut fast, mut waited, mut attacks) = (0, 0, 0, 0, 0, 0);
+    for _ in 0..160 {
+        let mut case = made_up_case(&mut rng, db);
+        let game = &mut case.settings.game_settings;
+        game.breeding_time_ticks = rng.range(1, 900) * 10_000_000;
+        game.massive_egg_incubation_time_ticks = rng.range(0, 300) * 600_000_000;
+        game.multiple_incubators = rng.chance(70);
+        let game = game.clone();
+        let Some(searched) = search_all(&native, db, vec![case]).pop() else {
+            continue;
+        };
+        let solution = &searched.solution;
+        for (i, step) in solution.steps.iter().enumerate() {
+            let time = native.step_time(&game, solution, i);
+            match (&step.kind, time) {
+                (StepKind::Bred(_), Some(StepTime::Bred(time))) => {
+                    assert_eq!(time.laying + time.hatching, step.self_effort);
+                    assert_eq!(time.own + time.parents.together, step.effort);
+                    bred += 1;
+                    gendered += usize::from(time.gender.is_some());
+                    fast += usize::from(time.fast_parents > 0);
+                    waited += usize::from(time.parents.together > Ticks::ZERO);
+                    attacks += usize::from(time.attacks < 1.0);
+                }
+                (StepKind::Wild { .. }, Some(StepTime::Wild { total, .. })) => {
+                    assert_eq!(total, step.effort);
+                    wild += 1;
+                }
+                (StepKind::Bred(_) | StepKind::Wild { .. }, time) => {
+                    panic!("no explanation for {step:?}: {time:?}")
+                }
+                (_, time) => assert_eq!(time, None),
+            }
+        }
+    }
+    let seen = [bred, wild, gendered, fast, waited, attacks];
+    eprintln!("steps: {seen:?}");
+    assert!(seen.iter().all(|&n| n > 0), "{seen:?}");
 }
 
 #[test]

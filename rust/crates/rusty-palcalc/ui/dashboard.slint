@@ -72,6 +72,8 @@ export struct TreeCardItem {
     owner: string,
     location: string,
     detail: string,
+    // Its detail is a time that can be explained.
+    timed: bool,
     iv-hp: string,
     iv-attack: string,
     iv-defense: string,
@@ -125,6 +127,8 @@ export global Dashboard {
     // The pointer is over a completion circle: show the regular pointer, since a click
     // there ticks the card instead of dragging the tree.
     in property <bool> tree-over-check;
+    // The pointer is over a card's time, which can be clicked.
+    in property <bool> tree-over-time;
 
     // The Pal being searched for, or empty; then the searches after it.
     in property <string> queue-running;
@@ -163,7 +167,7 @@ export global Dashboard {
     callback tree-fit();
     callback tree-zoom-in();
     callback tree-zoom-out();
-    // True when the press landed on a completion circle, so the canvas does not pan.
+    // True when the press landed on a completion circle or a time, so the canvas does not pan.
     callback tree-press(x: float, y: float) -> bool;
     callback tree-release(x: float, y: float);
     callback tree-hover(x: float, y: float);
@@ -450,7 +454,8 @@ component TreeCardView inherits Rectangle {
                 if card.detail != "": Text {
                     text: card.detail;
                     font-size: 11px * root.zoom;
-                    color: Theme.tree-text;
+                    // The time on a bred or wild card can be clicked (tree::time_rect).
+                    color: card.timed ? Palette.accent-background : Theme.tree-text;
                     wrap: word-wrap;
                 }
             }
@@ -653,7 +658,8 @@ component TreeCanvas inherits Rectangle {
     }
 
     TouchArea {
-        mouse-cursor: root.checking || (!self.pressed && Dashboard.tree-over-check) ? MouseCursor.default
+        mouse-cursor: Dashboard.tree-over-time && !root.dragging ? MouseCursor.pointer
+            : root.checking || (!self.pressed && Dashboard.tree-over-check) ? MouseCursor.default
             : self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
         pointer-event(event) => {
             if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {

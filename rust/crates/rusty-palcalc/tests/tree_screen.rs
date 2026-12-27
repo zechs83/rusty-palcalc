@@ -21,7 +21,7 @@ use palcalc_app::target::Catalogs;
 use palcalc_data::GameData;
 use rusty_palcalc::app::{App, Background, Options, SAVE_DELAY};
 use rusty_palcalc::headless::{self, Screen};
-use rusty_palcalc::{Dashboard, Nav, Solve, Target};
+use rusty_palcalc::{Dashboard, Nav, Solve, StepTime, Target};
 use slint::{ComponentHandle, Model};
 
 fn world(root: &Path) -> String {
@@ -188,7 +188,42 @@ fn tree_tab() {
     }
     assert!(pills_seen > 0, "the path has passive pills to hover");
 
-    // The picture and the name show the Paldex number; the owner lines below don't.
+    // The time on a card is a link: a click takes it apart, a drag from it doesn't.
+    let step_time = app.ui.global::<StepTime>();
+    let timed = dashboard
+        .get_tree_cards()
+        .iter()
+        .find(|c| c.target)
+        .unwrap();
+    assert!(timed.timed && timed.source == 2);
+    // (title, place, then the time, beside the picture)
+    let (cx, cy) = to_canvas(timed.x + 90.0, timed.y + 8.0 + 2.5 * 16.0);
+    hover(cx, cy);
+    assert!(dashboard.get_tree_over_time());
+    assert!(dashboard.get_tree_tip().contains("time"));
+    let (x, y) = (origin.0 + cx, origin.1 + cy);
+    screen.drag((x, y), (x + 60.0, y + 90.0));
+    assert!(!step_time.get_visible());
+    screen.click(x, y);
+    assert!(step_time.get_visible());
+    assert_eq!(step_time.get_message(), "");
+    let rows: Vec<(String, String)> = step_time
+        .get_rows()
+        .iter()
+        .map(|r| (r.label.to_string(), r.value.to_string()))
+        .collect();
+    let total = &rows.last().unwrap().1;
+    assert_eq!(rows.last().unwrap().0, "Total");
+    assert!(
+        timed.detail.contains(total.as_str()),
+        "{total}: {}",
+        timed.detail
+    );
+    screen.advance(100);
+    screen.press_escape();
+    assert!(!step_time.get_visible());
+
+    // The picture and the name show the Paldex number; the lines below don't.
     for row in dashboard.get_tree_cards().iter() {
         for (dx, dy) in [(35.0, 33.0), (80.0, 16.0)] {
             let (cx, cy) = to_canvas(row.x + dx, row.y + dy);
@@ -202,7 +237,10 @@ fn tree_tab() {
         }
         let (cx, cy) = to_canvas(row.x + 80.0, row.y + 45.0);
         hover(cx, cy);
-        assert_eq!(dashboard.get_tree_tip(), "", "{}", row.title);
+        // (that's the time on a bred or wild card)
+        let tip = dashboard.get_tree_tip();
+        assert!(!tip.starts_with('#'), "{tip:?} on {}", row.title);
+        assert_eq!(tip.is_empty(), !row.timed, "{tip:?} on {}", row.title);
     }
     let (cx, cy) = to_canvas(card.x + 35.0, card.y + 33.0);
     hover(cx, cy);

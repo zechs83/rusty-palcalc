@@ -11,6 +11,7 @@ use palcalc_data::{AttackRef, Gender, PalIdx, PassiveIdx, PassiveRef};
 use palcalc_savegame::{LocationType, PalInstance, PalInstanceId, PalLocation};
 use palcalc_solver::attacks::Method;
 use palcalc_solver::native::{BredStep, IvRange, OwnedStep, Solution, Step, StepKind, SurgeryOp};
+use palcalc_solver::protocol::GameSettings;
 use palcalc_solver::ticks::Ticks;
 
 fn pal(slot: i32, species: u32) -> PalInstance {
@@ -187,6 +188,28 @@ fn only_the_shown_paths_and_their_pals_are_kept() {
     }
 }
 
+/// Files from before the game settings were kept still load.
+#[test]
+fn paths_without_game_settings_load() {
+    let paths = SavedPaths {
+        world_folder: "/saves/w".into(),
+        save_modified_ms: 0,
+        selected: 0,
+        outcome: String::new(),
+        status: String::new(),
+        elapsed: String::new(),
+        grids: Grids::default(),
+        game: None,
+        solution: solution(),
+        pals: pals(),
+    };
+    let mut file = PathsFile::default();
+    file.cards.insert("a1".into(), paths);
+    let text = file.to_json();
+    assert!(!text.contains("\"game\""));
+    assert_eq!(PathsFile::from_json(text.as_bytes()).unwrap(), file);
+}
+
 #[test]
 fn paths_read_back_the_same() {
     let data = folder("round-trip");
@@ -201,6 +224,12 @@ fn paths_read_back_the_same() {
             status: "Finished.".into(),
             elapsed: "0:03".into(),
             grids: Grids::default(),
+            game: Some(GameSettings {
+                breeding_time_ticks: 3_000_000_000,
+                multiple_breeding_farms: true,
+                massive_egg_incubation_time_ticks: 72_000_000_000,
+                multiple_incubators: true,
+            }),
             solution: solution(),
             pals: pals(),
         },
@@ -254,6 +283,7 @@ fn paths_from_other_game_data_are_dropped() {
             status: String::new(),
             elapsed: String::new(),
             grids: Grids::default(),
+            game: None,
             solution: solution(),
             pals: pals(),
         },

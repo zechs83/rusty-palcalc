@@ -84,6 +84,8 @@ pub struct TreePairSide {
 #[derive(Debug, Clone, PartialEq)]
 pub struct TreeNode {
     pub id: i32,
+    /// Its place in the solution's steps.
+    pub step: usize,
     pub x: f64,
     pub y: f64,
     pub width: f64,
@@ -842,6 +844,33 @@ pub fn hit_check(layout: &TreeLayout, x: f64, y: f64) -> Option<i32> {
     })
 }
 
+/// The line with a bred or wild card's time, in tree pixels. Other cards have none.
+pub fn time_rect(node: &TreeNode) -> Option<(f64, f64, f64, f64)> {
+    if !matches!(node.source, TreeSource::Bred | TreeSource::Wild) {
+        return None;
+    }
+    let left = node.x + CARD_PAD_X + PORTRAIT_SIZE + PORTRAIT_GAP;
+    let lines =
+        1 + usize::from(!node.owner_text.is_empty()) + wrapped_lines(&node.location_text, 36);
+    let top = CARD_PAD_TOP + lines as f64 * 16.0;
+    let height = wrapped_lines(&node.detail_text, 36) as f64 * 16.0;
+    Some((
+        left,
+        node.y + top,
+        node.x + node.width - CARD_PAD_X - left,
+        height,
+    ))
+}
+
+/// The card whose time is under this tree point.
+pub fn hit_time(layout: &TreeLayout, x: f64, y: f64) -> Option<&TreeNode> {
+    let node = hit_card(layout, x, y)?;
+    contains(time_rect(node)?, x, y).then_some(node)
+}
+
+/// Hover text for a card's time.
+pub const TIME_TIP: &str = "Click to see where this time comes from.";
+
 /// Hover text for a random passive pill.
 pub fn random_passive_description() -> &'static str {
     "This skill is random."
@@ -956,6 +985,7 @@ fn attacks_line(names: &[String], is_target: bool) -> String {
 
 fn describe(step: usize, input: &TreeInput<'_>, is_target: bool, attacks: &[String]) -> Described {
     let attacks_text = attacks_line(attacks, is_target);
+    let step_index = step;
     let (step, owned) = resolve(step, input);
     let pal = pal_of(input, step, owned);
     let species = name_of(input.ctx, pal);
@@ -982,6 +1012,7 @@ fn describe(step: usize, input: &TreeInput<'_>, is_target: bool, attacks: &[Stri
     let pill_y = pills_top(&owner, &location, &detail) + pair_height;
     let node = TreeNode {
         id: 0,
+        step: step_index,
         x: 0.0,
         y: 0.0,
         width: NODE_WIDTH,
@@ -1498,10 +1529,13 @@ fn attack_name(ctx: &Context<'_>, attack: AttackRef) -> String {
 }
 
 /// WPF rounds the estimate to whole minutes and prints a clock.
-fn clock(time: Ticks) -> String {
-    let ticks = time.0.max(0);
-    let minutes = ((ticks as f64) / (TICKS_PER_MINUTE as f64)).round_ties_even();
-    let rounded = Ticks::from_minutes_f64(minutes);
+/// A time to the nearest whole minute, as [`clock`] shows it.
+pub(crate) fn rounded_minutes(time: Ticks) -> i64 {
+    ((time.0.max(0) as f64) / (TICKS_PER_MINUTE as f64)).round_ties_even() as i64
+}
+
+pub(crate) fn clock(time: Ticks) -> String {
+    let rounded = Ticks::from_minutes_f64(rounded_minutes(time) as f64);
     format_timespan(rounded.0.max(0))
 }
 
@@ -1525,6 +1559,7 @@ fn empty_node() -> TreeNode {
         pair: Vec::new(),
         uses: 1,
         id: 0,
+        step: 0,
         x: 0.0,
         y: 0.0,
         width: NODE_WIDTH,

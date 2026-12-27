@@ -63,6 +63,7 @@ pub mod search;
 pub mod self_check;
 pub mod solve;
 pub mod sources;
+pub mod step_time;
 pub mod target;
 pub mod tree;
 pub mod updates;
