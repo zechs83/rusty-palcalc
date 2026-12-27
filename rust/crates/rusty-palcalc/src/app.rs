@@ -37,6 +37,7 @@ use std::time::{Duration, Instant};
 use palcalc_app::Grids;
 use palcalc_app::about::{self, AboutContent, AboutLine};
 use palcalc_app::breedable_tool;
+use palcalc_app::combos_tool;
 use palcalc_app::csv_export;
 use palcalc_app::dashboard::{
     EMPTY_MESSAGE, EMPTY_TITLE, RESET_CONFIRM, RESET_MESSAGE, RESET_TITLE, SEARCH_STOPPED_DELETED,
@@ -74,9 +75,9 @@ use palcalc_app::solve::{
     search_target, surgery_bulk,
 };
 use palcalc_app::target::{
-    ATTACK_HELP, Availability, Catalogs, PASSIVE_HELP, SkillAvailability, TargetEditor, add_preset,
-    passive_name, preset_summary, rename_preset, search_presets, skill_availability,
-    validate_preset_name, view as target_view,
+    ATTACK_HELP, Availability, Catalogs, PASSIVE_HELP, SkillAvailability, SpeciesOption,
+    TargetEditor, add_preset, passive_name, preset_summary, rename_preset, search_presets,
+    skill_availability, validate_preset_name, view as target_view,
 };
 use palcalc_app::tree::{
     self, PassiveRole, PassiveTier, TreeInput, TreeLayout, TreeSource, ViewState,
@@ -90,12 +91,12 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, Vec
 
 use crate::portraits::portrait;
 use crate::{
-    About, AboutLineItem, AboutPartItem, AboutTranslationItem, BreedableCardItem,
-    BreedableGroupItem, ContainerItem, Crash, Dashboard, Dialog, DropItem, Filters, HelpMenu,
+    About, AboutLineItem, AboutPartItem, AboutTranslationItem, BreedableCardItem, ComboCardItem,
+    ComboParentItem, ContainerItem, Crash, Dashboard, Dialog, DropItem, Filters, HelpMenu,
     LicenseItem, LoadSave, MainWindow, Nav, PalCheckItem, PalRowItem, PassiveSearch,
     PassiveSearchRow, PathItem, PlayerFilesItem, PresetItem, PresetPassive, ResultTableItem,
-    SaveChoiceItem, Solve, SurgeryItem, Target, TargetCardItem, ToolPalItem, Tools, TreeCardItem,
-    TreePairItem, TreePassiveItem, TreeRowItem,
+    SaveChoiceItem, Solve, SurgeryItem, Target, TargetCardItem, ToolGroupItem, ToolPalItem, Tools,
+    TreeCardItem, TreePairItem, TreePassiveItem, TreeRowItem,
 };
 
 /// One fade of the results highlight. The same time as `GlowBorder` in `ui/widgets.slint`.
@@ -298,19 +299,37 @@ struct State {
     tool: Option<ToolWindow>,
     /// Its search text and Show IVs box, kept until the app closes.
     tool_query: String,
-    tool_show_ivs: bool,
+    /// One for each [`Tool`].
+    tool_show_ivs: [bool; 2],
+    /// Combos By Child's Sort box, kept the same way.
+    tool_sort: combos_tool::Sort,
     /// Bumped when a tool runs or closes, so a late answer is dropped.
     tool_run: u64,
 }
 
-/// Find All Breedable's window: its own copy of the Source Pals and Gender Reversers
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tool {
+    FindAllBreedable,
+    CombosByChild,
+}
+
+/// A Tools window: its own copy of the Source Pals and Gender Reversers
 /// boxes (made when it opens, never saved), and the last answer.
 struct ToolWindow {
+    tool: Tool,
     tree: Vec<GuildNode>,
     choices: FilterChoices,
     reversers: bool,
     working: bool,
+    /// The last Run's Pals, for Combos By Child's next child.
+    prepared: Option<breedable_tool::Prepared>,
+    /// Find All Breedable's answer.
     groups: Vec<breedable_tool::Group>,
+    /// Combos By Child's child (its place in the species catalog), its open list, and that
+    /// list's search.
+    child: Option<usize>,
+    child_open: bool,
+    child_query: String,
 }
 
 /// What the tree last drew, so a later push can skip the layout.
@@ -368,7 +387,8 @@ struct Inner {
     passive_search_model: Rc<VecModel<PassiveSearchRow>>,
     tool_tree_model: Rc<VecModel<TreeRowItem>>,
     tool_container_model: Rc<VecModel<ContainerItem>>,
-    breedable_model: Rc<VecModel<BreedableGroupItem>>,
+    tool_group_model: Rc<VecModel<ToolGroupItem>>,
+    tool_child_model: Rc<VecModel<DropItem>>,
     /// Built once from the embedded game data. `None` if that build failed.
     solver: Option<Arc<SolverData>>,
     surgery_model: Rc<VecModel<SurgeryItem>>,
@@ -514,7 +534,8 @@ impl App {
                 passive_search_sort: passive_search::Sort::default(),
                 tool: None,
                 tool_query: String::new(),
-                tool_show_ivs: false,
+                tool_show_ivs: [false; 2],
+                tool_sort: combos_tool::Sort::default(),
                 tool_run: 0,
             }),
             save_timer: Timer::default(),
@@ -527,7 +548,8 @@ impl App {
             passive_search_model: Rc::new(VecModel::default()),
             tool_tree_model: Rc::new(VecModel::default()),
             tool_container_model: Rc::new(VecModel::default()),
-            breedable_model: Rc::new(VecModel::default()),
+            tool_group_model: Rc::new(VecModel::default()),
+            tool_child_model: Rc::new(VecModel::default()),
             solver: match SolverData::new(db) {
                 Ok(solver) => Some(Arc::new(solver)),
                 Err(error) => {
@@ -552,7 +574,13 @@ impl App {
         let tools = ui.global::<Tools>();
         tools.set_tree(ModelRc::from(inner.tool_tree_model.clone()));
         tools.set_containers(ModelRc::from(inner.tool_container_model.clone()));
-        tools.set_groups(ModelRc::from(inner.breedable_model.clone()));
+        tools.set_groups(ModelRc::from(inner.tool_group_model.clone()));
+        tools.set_child_items(ModelRc::from(inner.tool_child_model.clone()));
+        let sorts: Vec<SharedString> = combos_tool::Sort::ALL
+            .iter()
+            .map(|sort| sort.label().into())
+            .collect();
+        tools.set_sorts(ModelRc::new(VecModel::from(sorts)));
         ui.global::<Target>()
             .set_picker_items(ModelRc::from(inner.picker_model.clone()));
         let solve = ui.global::<Solve>();
@@ -756,7 +784,19 @@ fn connect(ui: &MainWindow, inner: &Rc<Inner>) {
     on!(passives, on_header_clicked, |me, column| me
         .passive_search_sorted(column));
     let tools = ui.global::<Tools>();
-    on!(tools, on_open_breedable, |me| me.open_breedable());
+    on!(tools, on_open_breedable, |me| me
+        .open_tool(Tool::FindAllBreedable));
+    on!(tools, on_open_combos, |me| me
+        .open_tool(Tool::CombosByChild));
+    on!(tools, on_child_opened, |me| me.tool_child_list(true, ""));
+    on!(tools, on_child_searched, |me, text| me
+        .tool_child_list(true, &text));
+    on!(tools, on_child_dismissed, |me| me
+        .tool_child_list(false, ""));
+    on!(tools, on_child_picked, |me, index| me
+        .tool_child_chosen(usize::try_from(index).ok()));
+    on!(tools, on_child_cleared, |me| me.tool_child_chosen(None));
+    on!(tools, on_sort_picked, |me, index| me.tool_sorted(index));
     on!(tools, on_close, |me| me.close_tool());
     on!(tools, on_run, |me| me.run_tool());
     on!(tools, on_searched, |me, text| me.tool_searched(&text));
@@ -3722,20 +3762,25 @@ impl Inner {
 
     // --- Tools ---
 
-    /// Opens Find All Breedable on a fresh copy of the Filters and Gender Reversers boxes,
+    /// Opens a tool on a fresh copy of the Filters and Gender Reversers boxes,
     /// and runs it, as the original does.
-    fn open_breedable(self: &Rc<Self>) {
+    fn open_tool(self: &Rc<Self>, tool: Tool) {
         {
             let mut s = self.state.borrow_mut();
             if s.world.is_none() || s.loading {
                 return;
             }
             s.tool = Some(ToolWindow {
+                tool,
                 tree: s.tree.clone(),
                 choices: s.remembered.filters.clone(),
                 reversers: s.remembered.surgery.use_gender_reversers,
                 working: false,
+                prepared: None,
                 groups: Vec::new(),
+                child: None,
+                child_open: false,
+                child_query: String::new(),
             });
         }
         self.run_tool();
@@ -3747,7 +3792,7 @@ impl Inner {
             s.tool = None;
             s.tool_run += 1;
         }
-        self.breedable_model.set_vec(Vec::new());
+        self.tool_group_model.set_vec(Vec::new());
         self.push_tool();
     }
 
@@ -3765,11 +3810,20 @@ impl Inner {
             let grids = grids(&s.remembered.game);
             let contents = world.contents.clone();
             let places = source_pals(Some(&contents), &tool.tree, &tool.choices);
-            let job = move || breedable_tool::run(db, &contents, &places, &grids, reversers);
+            let kind = tool.tool;
+            let job = move || {
+                let prepared =
+                    breedable_tool::Prepared::new(db, contents, places, grids, reversers);
+                let groups = match kind {
+                    Tool::FindAllBreedable => breedable_tool::groups(&prepared),
+                    Tool::CombosByChild => Vec::new(),
+                };
+                (prepared, groups)
+            };
             (s.tool_run, job)
         };
         self.push_tool();
-        self.spawn(job, move |me, groups| {
+        self.spawn(job, move |me, (prepared, groups)| {
             {
                 let mut s = me.state.borrow_mut();
                 if s.tool_run != run {
@@ -3779,26 +3833,60 @@ impl Inner {
                     return;
                 };
                 tool.working = false;
+                tool.prepared = Some(prepared);
                 tool.groups = groups;
             }
-            me.breedable_model.set_vec(Vec::new());
+            me.tool_group_model.set_vec(Vec::new());
             me.push_tool();
-            me.push_breedable();
+            me.push_tool_groups();
         });
     }
 
     fn tool_searched(&self, text: &str) {
         text.clone_into(&mut self.state.borrow_mut().tool_query);
         self.push_tool();
-        self.push_breedable();
+        self.push_tool_groups();
     }
 
     fn tool_show_ivs_toggled(&self) {
         {
             let mut s = self.state.borrow_mut();
-            s.tool_show_ivs = !s.tool_show_ivs;
+            if let Some(tool) = s.tool.as_ref().map(|t| t.tool) {
+                s.tool_show_ivs[tool as usize] ^= true;
+            }
         }
         self.push_tool();
+    }
+
+    /// Combos By Child's list of Pals opened, was searched, or closed.
+    fn tool_child_list(&self, open: bool, query: &str) {
+        if let Some(tool) = &mut self.state.borrow_mut().tool {
+            tool.child_open = open;
+            query.clone_into(&mut tool.child_query);
+        }
+        self.push_tool();
+    }
+
+    fn tool_child_chosen(&self, child: Option<usize>) {
+        if let Some(tool) = &mut self.state.borrow_mut().tool {
+            tool.child = child;
+        }
+        self.tool_group_model.set_vec(Vec::new());
+        self.push_tool();
+        self.push_tool_groups();
+    }
+
+    fn tool_sorted(&self, index: i32) {
+        let Some(&sort) = usize::try_from(index)
+            .ok()
+            .and_then(|i| combos_tool::Sort::ALL.get(i))
+        else {
+            return;
+        };
+        self.state.borrow_mut().tool_sort = sort;
+        self.tool_group_model.set_vec(Vec::new());
+        self.push_tool();
+        self.push_tool_groups();
     }
 
     /// The boxes only change the next Run, as in the original.
@@ -3836,7 +3924,34 @@ impl Inner {
         let included = source_pals(world, &tool.tree, &tool.choices).len();
         t.set_working(tool.working);
         t.set_query(s.tool_query.as_str().into());
-        t.set_show_ivs(s.tool_show_ivs);
+        t.set_show_ivs(s.tool_show_ivs[tool.tool as usize]);
+        let by_child = tool.tool == Tool::CombosByChild;
+        t.set_by_child(by_child);
+        let child = tool.child.and_then(|i| self.catalogs.species.get(i));
+        t.set_child(child.map_or("", |o| o.display.as_str()).into());
+        t.set_message(
+            if by_child && child.is_none() {
+                combos_tool::CHOOSE_CHILD
+            } else {
+                ""
+            }
+            .into(),
+        );
+        t.set_sort(
+            combos_tool::Sort::ALL
+                .iter()
+                .position(|&sort| sort == s.tool_sort)
+                .unwrap_or_default() as i32,
+        );
+        let children = if tool.child_open {
+            species_rows(&self.catalogs, &tool.child_query, |o| {
+                combos_tool::is_child_option(self.db, o.pal)
+            })
+        } else {
+            Vec::new()
+        };
+        update_model(&self.tool_child_model, children);
+        t.set_child_open(tool.child_open);
         t.set_reversers(tool.reversers);
         t.set_summary(filters_summary(world, included).included.into());
         update_model(&self.tool_tree_model, tree_items(&tool.tree));
@@ -3848,11 +3963,37 @@ impl Inner {
 
     /// Its cards, with the search's matches marked. Changes them in place, so typing in
     /// the search box doesn't draw every card again.
-    fn push_breedable(&self) {
+    fn push_tool_groups(&self) {
         let s = self.state.borrow();
         let Some(tool) = &s.tool else {
             return;
         };
+        if tool.tool == Tool::CombosByChild {
+            let child = tool.child.and_then(|i| self.catalogs.species.get(i));
+            let groups = match (&tool.prepared, child) {
+                (Some(prepared), Some(child)) => {
+                    combos_tool::groups(prepared, child.pal, s.tool_sort)
+                }
+                _ => Vec::new(),
+            };
+            let groups: Vec<ToolGroupItem> = groups
+                .iter()
+                .map(|group| ToolGroupItem {
+                    title: group.title.as_str().into(),
+                    bred: true,
+                    combos: ModelRc::new(VecModel::from(
+                        group
+                            .cards
+                            .iter()
+                            .map(|c| combo_card_item(self.db, c))
+                            .collect::<Vec<_>>(),
+                    )),
+                    ..Default::default()
+                })
+                .collect();
+            self.tool_group_model.set_vec(groups);
+            return;
+        }
         let groups = tool
             .groups
             .iter()
@@ -3864,7 +4005,7 @@ impl Inner {
                     .map(|c| breedable_card_item(c, &s.tool_query))
                     .collect();
                 let highlighted = items.iter().any(|c| c.highlighted);
-                let shown = self.breedable_model.row_data(i).map(|g| g.cards);
+                let shown = self.tool_group_model.row_data(i).map(|g| g.cards);
                 let model = shown
                     .as_ref()
                     .and_then(|m| m.as_any().downcast_ref::<VecModel<BreedableCardItem>>());
@@ -3875,15 +4016,16 @@ impl Inner {
                     }
                     _ => ModelRc::new(VecModel::from(items)),
                 };
-                BreedableGroupItem {
+                ToolGroupItem {
                     title: group.title.as_str().into(),
                     highlighted,
                     bred: group.cards.iter().any(|c| c.parents.is_some()),
                     cards,
+                    combos: ModelRc::default(),
                 }
             })
             .collect();
-        update_model(&self.breedable_model, groups);
+        update_model(&self.tool_group_model, groups);
     }
 
     fn push_passive_search(&self) {
@@ -4139,6 +4281,32 @@ fn slot_warning_text(warnings: Vec<&str>) -> SharedString {
     warnings.join("\n\n").into()
 }
 
+/// The Pals a species picker lists for this search, of the ones it offers.
+fn species_rows(
+    catalogs: &Catalogs,
+    filter: &str,
+    offered: impl Fn(&SpeciesOption) -> bool,
+) -> Vec<DropItem> {
+    catalogs
+        .species
+        .iter()
+        .enumerate()
+        // Also the row's own text ("#1  Lamball"), so typing what the list shows works.
+        .filter(|(_, o)| {
+            offered(o)
+                && (o.matches(filter)
+                    || palcalc_app::load_save::contains_ignore_case(&o.display, filter))
+        })
+        .map(|(i, o)| DropItem {
+            index: i as i32,
+            label: o.display.as_str().into(),
+            detail: SharedString::new(),
+            warning: false,
+            warning_text: SharedString::new(),
+        })
+        .collect()
+}
+
 /// Rows the open Target picker shows. `picker_query` is the search field in the list,
 /// not the name already chosen: opening the list starts empty and shows everything.
 fn picker_rows(s: &State, catalogs: &Catalogs, db: &GameData) -> Vec<DropItem> {
@@ -4151,23 +4319,7 @@ fn picker_rows(s: &State, catalogs: &Catalogs, db: &GameData) -> Vec<DropItem> {
     // empty search lists everything.
     let filter = s.picker_query.as_str();
     if which == 0 {
-        return catalogs
-            .species
-            .iter()
-            .enumerate()
-            // Also the row's own text ("#1  Lamball"), so typing what the list shows works.
-            .filter(|(_, o)| {
-                o.matches(filter)
-                    || palcalc_app::load_save::contains_ignore_case(&o.display, filter)
-            })
-            .map(|(i, o)| DropItem {
-                index: i as i32,
-                label: o.display.as_str().into(),
-                detail: SharedString::new(),
-                warning: false,
-                warning_text: SharedString::new(),
-            })
-            .collect();
+        return species_rows(catalogs, filter, |_| true);
     }
     if (1..=8).contains(&which) {
         return catalogs
@@ -4485,6 +4637,32 @@ fn tool_pal_item(name: &str, owned: Option<&breedable_tool::OwnedCard>) -> ToolP
     }
 }
 
+/// "HP 50", "ATK 50", and "DEF 50" on three lines.
+fn iv_lines([hp, atk, def]: &[String; 3]) -> SharedString {
+    format!("HP {hp}\nATK {atk}\nDEF {def}").into()
+}
+
+fn combo_card_item(db: &GameData, card: &combos_tool::Card) -> ComboCardItem {
+    let parent = |p: &combos_tool::Parent| ComboParentItem {
+        pal: tool_pal_item(&p.name, p.owned.as_ref()),
+        portrait: portrait(&p.internal_name),
+        needs_reverser: p.needs_reverser,
+        faster: p.faster.is_some(),
+        faster_rank: p.faster.map_or(0, |skill| db.passive(skill).rank),
+        ivs: p
+            .owned
+            .as_ref()
+            .map(|o| iv_lines(&o.ivs))
+            .unwrap_or_default(),
+        hint: p.hint.into(),
+    };
+    ComboCardItem {
+        parent1: parent(&card.parents[0]),
+        parent2: parent(&card.parents[1]),
+        child_ivs: card.child_ivs.as_ref().map(iv_lines).unwrap_or_default(),
+    }
+}
+
 fn breedable_card_item(card: &breedable_tool::Card, query: &str) -> BreedableCardItem {
     let parent = |i: usize| {
         card.parents
@@ -4496,12 +4674,7 @@ fn breedable_card_item(card: &breedable_tool::Card, query: &str) -> BreedableCar
     BreedableCardItem {
         name: card.name.as_str().into(),
         portrait: portrait(&card.internal_name),
-        ivs: card
-            .ivs
-            .as_ref()
-            .map(|[hp, atk, def]| format!("HP {hp}\nATK {atk}\nDEF {def}"))
-            .unwrap_or_default()
-            .into(),
+        ivs: card.ivs.as_ref().map(iv_lines).unwrap_or_default(),
         highlighted: card.matches(query),
         has_parents: card.parents.is_some(),
         parent1: parent(0),

@@ -9,7 +9,7 @@ mod common;
 use std::path::Path;
 
 use rusty_palcalc::headless;
-use rusty_palcalc::{BreedableGroupItem, Filters, LoadSave, Solve, Tools};
+use rusty_palcalc::{Filters, LoadSave, Solve, ToolGroupItem, Tools};
 use slint::{ComponentHandle, Model};
 
 #[test]
@@ -28,7 +28,7 @@ fn find_all_breedable() {
     let screen = headless::install(1600, 900);
     let app = common::open(&data, &screen);
     let tools = app.ui.global::<Tools>();
-    let groups = || -> Vec<BreedableGroupItem> { tools.get_groups().iter().collect() };
+    let groups = || -> Vec<ToolGroupItem> { tools.get_groups().iter().collect() };
     let titles = || -> Vec<String> { groups().iter().map(|g| g.title.to_string()).collect() };
 
     tools.invoke_open_breedable();
@@ -70,9 +70,8 @@ fn find_all_breedable() {
         assert!(!parent.place.is_empty());
     }
     // Every Pal is listed once, whichever group it's in.
-    let count = |groups: &[BreedableGroupItem]| -> usize {
-        groups.iter().map(|g| g.cards.row_count()).sum()
-    };
+    let count =
+        |groups: &[ToolGroupItem]| -> usize { groups.iter().map(|g| g.cards.row_count()).sum() };
     let total = count(&groups());
     assert!(total > 200, "{total}");
 

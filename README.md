@@ -54,6 +54,7 @@ Not everything in the original is here yet. PalCalc by Tyler Camp is still the s
 - **Two ways to work:** step-by-step tabs for a first search, and a Breeding Dashboard with everything on one screen.
 - **Portable:** everything it keeps stays in a `data` folder beside the program. Nothing is installed.
 - **Find All Breedable:** in the Tools menu, see every Pal you can breed from the ones you own and how many steps each takes.
+- **Combos By Child:** also in the Tools menu, pick a Pal to see every pair of parents that breeds it and which of them you own.
 - **Extras:** export a save's Pals to a spreadsheet (CSV), search passives by name or description, and export a crash log for bug reports.
 
 ## Download
