@@ -149,30 +149,47 @@ export component PalChecklist inherits Card {
     }
 }
 
-// Guild and player boxes plus source containers. Filters and the dashboard share this.
-export component SourcePalsPanel inherits VerticalLayout {
+// Guild and player boxes plus source containers: the dashboard's (SourcePalsPanel) and a
+// tool window's own copy.
+export component SourcePalsList inherits VerticalLayout {
+    in property <string> summary;
+    in property <[TreeRowItem]> tree;
+    in property <[ContainerItem]> containers;
+    in property <bool> enabled: true;
+    callback tree-clicked(guild: int, player: int);
+    callback container-clicked(index: int);
     spacing: 8px;
     alignment: start;
-    MutedText { text: Filters.summary; }
-    for row in Filters.tree: HorizontalLayout {
+    MutedText { text: root.summary; }
+    for row in root.tree: HorizontalLayout {
         padding-left: row.player < 0 ? 0 : 26px;
         padding-top: row.player < 0 ? 4px : 0;
         padding-right: 12px;
         Check {
-            enabled: Filters.can-edit;
+            enabled: root.enabled;
             text: row.label;
             state: row.state;
-            clicked => { Filters.tree-clicked(row.guild, row.player); }
+            clicked => { root.tree-clicked(row.guild, row.player); }
         }
     }
     Text { text: "Source containers"; font-size: 13px; font-weight: 600; }
-    for c[i] in Filters.containers: Check {
-        enabled: Filters.can-edit;
+    for c[i] in root.containers: Check {
+        enabled: root.enabled;
         text: c.label + "    " + c.count;
         detail: c.hint;
         state: c.included ? 1 : 0;
-        clicked => { Filters.container-clicked(i); }
+        clicked => { root.container-clicked(i); }
     }
+}
+
+// The Filters tab's own boxes, for the dashboard.
+export component SourcePalsPanel inherits SourcePalsList {
+    summary: Filters.summary;
+    tree: Filters.tree;
+    containers: Filters.containers;
+    enabled: Filters.can-edit;
+    tree-clicked(guild, player) => { Filters.tree-clicked(guild, player); }
+    container-clicked(index) => { Filters.container-clicked(index); }
 }
 
 export component FiltersPage inherits Rectangle {

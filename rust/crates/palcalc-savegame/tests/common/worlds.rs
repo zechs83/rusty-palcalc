@@ -536,6 +536,40 @@ fn full_files(name: &str, n: &Names) -> Files {
     ]
 }
 
+/// A packed `Level.sav` for the breeding tools, not one of [`files`]: a male and a female
+/// Pal of two species, which the other worlds don't have (their Pals have no gender).
+pub fn couple_level(male: &str, female: &str) -> Vec<u8> {
+    let with_gender = |species: &str, instance: u8, slot: i32, gender: &'static str| -> Record {
+        let species = species.to_owned();
+        (
+            0,
+            instance,
+            Box::new(move |w: &mut W| {
+                pal(w, &species, 70, slot, None, &[]);
+                w.enumeration("Gender", "EPalGenderType", gender);
+            }),
+        )
+    };
+    pack(
+        &World {
+            records: vec![
+                with_gender(male, 11, 0, "EPalGenderType::Male"),
+                with_gender(female, 12, 1, "EPalGenderType::Female"),
+                player_record(4, 10, "Only"),
+            ],
+            containers: vec![(
+                70,
+                Some(960),
+                vec![(Some((0, 11)), Some(0)), (Some((0, 12)), Some(1))],
+            )],
+            groups: vec![],
+            bases: vec![],
+            map_objects: vec![],
+        }
+        .level(),
+    )
+}
+
 /// Every made-up world: (path, file bytes, packed unless noted).
 pub fn files() -> Vec<(String, Vec<u8>)> {
     let n = &Names::new();

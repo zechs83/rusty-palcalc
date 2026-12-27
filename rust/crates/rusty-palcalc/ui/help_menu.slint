@@ -17,8 +17,8 @@ export global HelpMenu {
     callback notice-closed();
 }
 
-// One menu line. A disabled line keeps its tooltip, so it can say why.
-component MenuRow inherits Rectangle {
+// One menu line (Tools uses it too). A disabled line keeps its tooltip, so it can say why.
+export component MenuRow inherits Rectangle {
     in property <string> text;
     in property <string> help;
     in property <bool> enabled: true;

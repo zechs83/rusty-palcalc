@@ -1,7 +1,7 @@
 //! Shared by the screen tests: the made-up world, and the app opened on a data folder.
 
 #[path = "../../../palcalc-savegame/tests/common/mod.rs"]
-mod savegame_common;
+pub mod savegame_common;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -12,6 +12,7 @@ use rusty_palcalc::app::{App, Background, Options, SAVE_DELAY};
 use rusty_palcalc::headless::Screen;
 use slint::ComponentHandle;
 
+#[allow(dead_code)] // (not every test uses it)
 /// Writes palcalc-savegame's made-up worlds under `root` and returns the folder of the one
 /// with the most players, then the most Pals, then the first path.
 pub fn world(root: &Path) -> String {

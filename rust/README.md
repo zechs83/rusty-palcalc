@@ -17,7 +17,7 @@ The program version is 0.1.0-beta.5. What it does for players is in the [main RE
 | `crates/palcalc-solver/` | The breeding solver. |
 | `crates/palcalc-app/` | App logic without screens: path text, settings files, saved breeding paths, save finding, Filters, Target, Solve, dashboard, tree layout, About, the log, the crash log, and the self-check. |
 | `crates/rusty-palcalc/` | The program. Slint screens filled from `palcalc-app`. **GPL-3.0-or-later**. |
-| `parity/PalCalc.ParityDump/` | A C# program that writes what the C# engine reads, the C# solver's best path, the Target tab's skill warnings, the passive search, the Target pickers' search, and Export Save CSV (copied from the original app), and FuzzySharp's match scores as JSON. The Rust tests compare against it. |
+| `parity/PalCalc.ParityDump/` | A C# program that writes what the C# engine reads, the C# solver's best path, the Target tab's skill warnings, the passive search, the Target pickers' search, Export Save CSV, and Find All Breedable's answers (copied from the original app), and FuzzySharp's match scores as JSON. The Rust tests compare against it. |
 
 CI: `.github/workflows/rust.yml` runs format, lint, and tests on Linux and Windows, and builds Rusty PalCalc for both systems. `.github/workflows/build-libooz.yml` rebuilds the Linux `libooz.so` that the C# save reader uses in those tests.
 
@@ -98,6 +98,7 @@ The Rust code copies the C# engine closely, including some odd behavior, so test
 - **Target Reset buttons.** The Target editor has Reset All plus a Reset for the Minimum IVs box and one for the skills box. The original's editor has no Reset buttons.
 - **Crash log.** Help > Export Crash Log (`palcalc-app/src/crash_log.rs`) packs the same kinds of files as the original (all of `data/`, and the last two saves loaded, whole when small or else their main files). The original also writes `CRASHLOG.zip` by itself after a crash or a failed save load; Rusty PalCalc writes nothing outside `data/`, so the "Something went wrong" box has an Export Crash Log button instead. Player files keep their own names (the original adds a second `.sav`), Dimensional Pal Storage files are included, and there's no save cache to add. A short note says where the ZIP went; the original shows nothing on success.
 - **Debug Logging** writes Rusty PalCalc's own debug lines only, so the window libraries' output doesn't bury them. Check for Updates is in the Help menu but not working yet.
+- **Find All Breedable.** Opens inside the main window instead of in its own window, and matching cards are marked with a steady amber color instead of a pulsing one.
 - **Export Save CSV.** Says where the file went (the original shows a message only when it couldn't be written). Both use the Windows region's list separator; on Linux Rusty PalCalc uses a comma.
 - **Times.** Rust writes times in `data/*.json` and reads save times in UTC; C# uses local time. Only the order of saves depends on this.
 - **Error text.** Folder errors use the system's own message, and the Rust save reader words its failure reasons differently. Messages that start the same way ("couldn't finish reading this save.") still match.

@@ -11,8 +11,10 @@ import { Dashboard, DashboardPage, TargetCardItem, ResultTableItem, TreeCardItem
 import { PassiveSearch, PassiveSearchOverlay, PassiveSearchRow } from "passive_search.slint";
 import { About, AboutOverlay, LicensesOverlay, AboutLineItem, AboutPartItem, AboutTranslationItem, LicenseItem } from "about.slint";
 import { HelpMenu, HelpButton, CrashLogNotice } from "help_menu.slint";
+import { Tools, ToolsButton, BreedableOverlay, ToolPalItem, BreedableCardItem, BreedableGroupItem } from "tools.slint";
 
-export { LoadSave, Help, Filters, Target, Dialog, Solve, Dashboard, About, PassiveSearch, HelpMenu }
+export { LoadSave, Help, Filters, Target, Dialog, Solve, Dashboard, About, PassiveSearch, HelpMenu, Tools }
+export { ToolPalItem, BreedableCardItem, BreedableGroupItem }
 export { PassiveSearchRow }
 export { AboutLineItem, AboutPartItem, AboutTranslationItem, LicenseItem }
 export { SurgeryItem, PathItem, TargetCardItem, ResultTableItem, TreeCardItem, TreePassiveItem }
@@ -124,6 +126,10 @@ export component MainWindow inherits Window {
                 clicked => { Nav.select-tab(4); }
             }
             Rectangle { horizontal-stretch: 1; }
+            if Nav.show-other-tabs: VerticalLayout {
+                alignment: center;
+                ToolsButton { }
+            }
             VerticalLayout {
                 alignment: center;
                 HelpButton { }
@@ -190,6 +196,7 @@ export component MainWindow inherits Window {
     if About.licenses-visible: LicensesOverlay { }
     if PassiveSearch.visible: PassiveSearchOverlay { }
     if Target.presets-open: PresetsOverlay { }
+    if Tools.visible: BreedableOverlay { }
 
     if Dialog.visible: Rectangle {
         background: #000a;
