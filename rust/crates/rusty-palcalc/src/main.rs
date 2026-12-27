@@ -23,7 +23,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use palcalc_app::target::Catalogs;
-use palcalc_app::{log_file, self_check};
+use palcalc_app::{log_file, self_check, updates};
 use palcalc_data::GameData;
 use rusty_palcalc::app::{App, Background, Options};
 use rusty_palcalc::{
@@ -56,6 +56,7 @@ fn main() -> ExitCode {
     // The log goes in data/ beside the program; make the folder so the first lines land.
     let _ = std::fs::create_dir_all(&options.data_folder);
     log_file::start_logging(&options.data_folder);
+    updates::remove_old_program(&options.updates.program);
     log::info!("{} starting", name_and_version());
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -112,6 +113,7 @@ fn screenshots(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         pick_csv: Arc::new(|| None),
         pick_save_zip: Arc::new(|_| None),
         pick_crash_log: Arc::new(|| None),
+        updates: updates::System::none(),
         background: Background::Inline,
         save_delay: std::time::Duration::ZERO,
     })?;

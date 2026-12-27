@@ -65,6 +65,7 @@ pub mod solve;
 pub mod sources;
 pub mod target;
 pub mod tree;
+pub mod updates;
 
 use palcalc_data::GameData;
 use palcalc_savegame::{LocationType, PalInstance};

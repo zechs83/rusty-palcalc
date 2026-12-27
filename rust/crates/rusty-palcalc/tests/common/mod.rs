@@ -61,6 +61,7 @@ pub fn open_with(data: &Path, screen: &Screen, background: Background) -> App {
         pick_csv: Arc::new(|| None),
         pick_save_zip: Arc::new(|_| None),
         pick_crash_log: Arc::new(|| None),
+        updates: palcalc_app::updates::System::none(),
         background,
         save_delay: SAVE_DELAY,
     })

@@ -84,6 +84,7 @@ use palcalc_app::target::{
 use palcalc_app::tree::{
     self, PassiveRole, PassiveTier, TreeInput, TreeLayout, TreeSource, ViewState,
 };
+use palcalc_app::updates;
 use palcalc_app::{crash_log, log_file};
 use palcalc_data::{AttackIdx, GameData, Gender, PassiveIdx};
 use palcalc_savegame::LoadedWorld;
@@ -100,7 +101,7 @@ use crate::{
     LicenseItem, LoadSave, MainWindow, Nav, PalCheckItem, PalRowItem, PassiveSearch,
     PassiveSearchRow, PathItem, PlayerFilesItem, PresetItem, PresetPassive, ResultTableItem,
     SaveChoiceItem, Solve, SurgeryItem, Target, TargetCardItem, Theme, ToolGroupItem, ToolPalItem,
-    Tools, TreeCardItem, TreePairItem, TreePassiveItem, TreeRowItem,
+    Tools, TreeCardItem, TreePairItem, TreePassiveItem, TreeRowItem, Updates,
 };
 
 /// One fade of the results highlight. The same time as `GlowBorder` in `ui/widgets.slint`.
@@ -150,6 +151,8 @@ pub struct Options {
     pub pick_save_zip: PickNamed,
     /// Asks where to write Export Crash Log's ZIP.
     pub pick_crash_log: Pick,
+    /// What Check for Updates needs from the computer.
+    pub updates: updates::System,
     pub background: Background,
     /// [`SAVE_DELAY`]; zero writes at once.
     pub save_delay: Duration,
@@ -193,6 +196,7 @@ impl Options {
                     .add_filter("ZIP", &["zip"])
                     .save_file()
             }),
+            updates: updates::System::for_this_computer(),
             background: Background::Threads,
             save_delay: SAVE_DELAY,
         }
@@ -251,6 +255,10 @@ struct State {
     recent_saves: crash_log::RecentSaves,
     /// Export Crash Log: running, and what the last one did (red when it failed).
     crash_log_exporting: bool,
+    /// Check for Updates, while its window is open.
+    update: Option<updates::Phase>,
+    /// Changes when that window closes, so an answer still on its way is dropped.
+    update_run: u64,
     crash_log_notice: String,
     crash_log_failed: bool,
     /// The surgery list's search box. Not saved.
@@ -551,6 +559,8 @@ impl App {
                 crash_showing: false,
                 recent_saves: crash_log::RecentSaves::default(),
                 crash_log_exporting: false,
+                update: None,
+                update_run: 0,
                 crash_log_notice: String::new(),
                 crash_log_failed: false,
                 surgery_query: String::new(),
@@ -919,6 +929,15 @@ fn connect(ui: &MainWindow, inner: &Rc<Inner>) {
     on!(help, on_debug_logging_toggled, |me| me
         .toggle_debug_logging());
     on!(help, on_export_crash_log, |me| me.export_crash_log());
+    let updates = ui.global::<Updates>();
+    on!(updates, on_check, |me| me.check_for_updates());
+    on!(updates, on_update, |me| me.download_update());
+    on!(updates, on_restart, |me| me.restart_updated());
+    on!(updates, on_open_page, |me| {
+        let page = me.updates_view().map(|view| view.page);
+        me.open_link(&page.unwrap_or_default());
+    });
+    on!(updates, on_close, |me| me.close_updates());
     on!(help, on_notice_closed, |me| {
         me.state.borrow_mut().crash_log_notice.clear();
         me.push();
@@ -1025,6 +1044,7 @@ impl Inner {
         self.push();
         // (not part of `push`)
         self.push_tool();
+        self.push_updates();
     }
 
     /// Runs `job` (on another thread unless [`Background::Inline`]), then on the window's
@@ -1449,6 +1469,164 @@ impl Inner {
         log::info!("Debug logging turned {}", if on { "on" } else { "off" });
         log_file::set_debug_logging(on);
         self.push();
+    }
+
+    /// Help > Check for Updates. Nothing else ever starts a check.
+    fn check_for_updates(self: &Rc<Self>) {
+        let run = self.start_update_step(updates::Phase::Checking);
+        let fetch = self.options.updates.fetch.clone();
+        self.spawn(
+            move || updates::check(&fetch, env!("CARGO_PKG_VERSION")),
+            Self::end_update_step(run),
+            move |me, found| {
+                let phase = match found {
+                    Ok(Some(release)) => updates::Phase::Found(release),
+                    Ok(None) => updates::Phase::UpToDate,
+                    Err(error) => updates::Phase::Failed {
+                        error,
+                        page: updates::releases_page(),
+                    },
+                };
+                me.show_update(run, phase);
+            },
+        );
+    }
+
+    /// Update now. The program is only touched once the download is here and checked, and
+    /// the window hasn't been closed meanwhile.
+    fn download_update(self: &Rc<Self>) {
+        let release = match &self.state.borrow().update {
+            Some(updates::Phase::Found(release)) => release.clone(),
+            _ => return,
+        };
+        if !self.updates_view().is_some_and(|view| view.can_update) {
+            return;
+        }
+        let run = self.start_update_step(updates::Phase::Downloading(release.clone()));
+        let fetch = self.options.updates.fetch.clone();
+        let wanted = release.clone();
+        self.spawn(
+            move || updates::download(&fetch, &wanted),
+            Self::end_update_step(run),
+            move |me, archive| match archive {
+                Ok(archive) => me.install_update(run, release, archive),
+                Err(error) => me.show_update(run, updates::Phase::not_updated(release, &error)),
+            },
+        );
+    }
+
+    fn install_update(self: &Rc<Self>, run: u64, release: updates::Release, archive: Vec<u8>) {
+        if self.state.borrow().update_run != run {
+            return;
+        }
+        let run = self.start_update_step(updates::Phase::Installing(release.clone()));
+        let system = self.options.updates.clone();
+        self.spawn(
+            move || updates::install(&system, &archive),
+            Self::end_update_step(run),
+            move |me, installed| {
+                let phase = match installed {
+                    Ok(()) => {
+                        log::info!("Updated to version {}", release.version);
+                        updates::Phase::Installed(release)
+                    }
+                    Err(error) => updates::Phase::not_updated(release, &error),
+                };
+                me.show_update(run, phase);
+            },
+        );
+    }
+
+    /// Shows a step that is working, and returns the run its answer has to match.
+    fn start_update_step(&self, phase: updates::Phase) -> u64 {
+        let run = {
+            let mut s = self.state.borrow_mut();
+            s.update = Some(phase);
+            s.update_run += 1;
+            s.update_run
+        };
+        self.push_updates();
+        run
+    }
+
+    /// Closes the window if the step crashed; [`Self::show_update`] opens it again if not.
+    fn end_update_step(run: u64) -> impl FnOnce(&mut State) + 'static {
+        move |s| {
+            if s.update_run == run {
+                s.update = None;
+            }
+        }
+    }
+
+    fn show_update(&self, run: u64, phase: updates::Phase) {
+        {
+            let mut s = self.state.borrow_mut();
+            if s.update_run != run {
+                return;
+            }
+            if let updates::Phase::Failed { error, .. } = &phase {
+                log::warn!("Check for Updates: {error}");
+            }
+            s.update = Some(phase);
+        }
+        self.push_updates();
+    }
+
+    fn close_updates(&self) {
+        {
+            let mut s = self.state.borrow_mut();
+            // The program is being replaced; that can't stop halfway.
+            if matches!(s.update, Some(updates::Phase::Installing(_))) {
+                return;
+            }
+            s.update = None;
+            s.update_run += 1;
+        }
+        self.push_updates();
+    }
+
+    /// Restart now: everything is saved, the new program starts, and this one closes.
+    fn restart_updated(self: &Rc<Self>) {
+        self.flush();
+        let system = &self.options.updates;
+        if let Err(error) = (system.start_program)(&system.program) {
+            let run = self.state.borrow().update_run;
+            let phase = updates::Phase::Failed {
+                error: format!(
+                    "The new version is installed, but it didn't start ({error}). Close Rusty PalCalc and open it again."
+                ),
+                page: String::new(),
+            };
+            self.show_update(run, phase);
+            return;
+        }
+        self.close_window();
+    }
+
+    fn updates_view(&self) -> Option<updates::View> {
+        let s = self.state.borrow();
+        let phase = s.update.as_ref()?;
+        Some(updates::view(
+            phase,
+            env!("CARGO_PKG_VERSION"),
+            self.options.updates.can_install(),
+            s.running.is_some() || !s.waiting.is_empty(),
+        ))
+    }
+
+    fn push_updates(&self) {
+        let view = self.updates_view();
+        let ui = self.ui();
+        let g = ui.global::<Updates>();
+        g.set_visible(view.is_some());
+        let view = view.unwrap_or_default();
+        g.set_message(view.message.into());
+        g.set_notes(view.notes.into());
+        g.set_failed(view.failed);
+        g.set_can_open_page(!view.page.is_empty());
+        g.set_can_update(view.can_update);
+        g.set_can_restart(view.can_restart);
+        g.set_close_label(view.close.into());
     }
 
     /// Help > Export Crash Log (also on the crash box): asks where, then writes the ZIP

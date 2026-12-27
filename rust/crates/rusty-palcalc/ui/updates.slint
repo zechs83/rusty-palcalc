@@ -1,0 +1,88 @@
+// Help > Check for Updates: what GitHub answered, and the choice to update. Rust
+// (palcalc-app's `updates` module, through src/app.rs) decides every text and button.
+import { Button, Palette, ScrollView } from "std-widgets.slint";
+import { Theme, MutedText, InvalidText, Card, ModalFocus } from "widgets.slint";
+
+export global Updates {
+    in property <bool> visible;
+    in property <string> message;
+    // What changed in the new version.
+    in property <string> notes;
+    in property <bool> failed;
+    in property <bool> can-open-page;
+    in property <bool> can-update;
+    in property <bool> can-restart;
+    // The button that closes the window; empty while the program is being replaced.
+    in property <string> close-label;
+    callback check();
+    callback update();
+    callback restart();
+    callback open-page();
+    callback close();
+}
+
+export component UpdatesOverlay inherits Rectangle {
+    background: #000a;
+    TouchArea { }
+    ModalFocus {
+        init => { self.take-focus(); }
+        escaped => { if Updates.close-label != "" { Updates.close(); } }
+        Card {
+            width: min(560px, parent.width - 40px);
+            height: min(box.preferred-height, parent.height - 40px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            box := VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Text {
+                    text: "Check for Updates";
+                    font-size: 18px;
+                    font-weight: 600;
+                }
+                if !Updates.failed: Text {
+                    text: Updates.message;
+                    wrap: word-wrap;
+                }
+                if Updates.failed: InvalidText { text: Updates.message; }
+                if Updates.notes != "": Text { text: "What's new"; font-weight: 600; }
+                if Updates.notes != "": ScrollView {
+                    preferred-height: min(260px, notes.preferred-height);
+                    min-height: 60px;
+                    VerticalLayout {
+                        width: parent.visible-width;
+                        alignment: start;
+                        padding-right: 12px;
+                        notes := Text {
+                            text: Updates.notes;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    if Updates.can-update: Button {
+                        text: "Update now";
+                        primary: true;
+                        clicked => { Updates.update(); }
+                    }
+                    if Updates.can-restart: Button {
+                        text: "Restart now";
+                        primary: true;
+                        clicked => { Updates.restart(); }
+                    }
+                    if Updates.can-open-page: Button {
+                        text: "Open download page";
+                        clicked => { Updates.open-page(); }
+                    }
+                    if Updates.close-label != "": Button {
+                        text: Updates.close-label;
+                        min-width: 96px;
+                        clicked => { Updates.close(); }
+                    }
+                }
+            }
+        }
+    }
+}

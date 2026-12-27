@@ -17,6 +17,10 @@ Pals, presets, saved breeding paths, and log in a "data" folder beside itself,
 and writes nothing anywhere else. To move it, move the folder. To remove it,
 delete the folder.
 
+To update it, choose Help > Check for Updates. It only connects to GitHub when
+you click that, and asks before it replaces the program. It keeps the version
+before it as rusty-palcalc-before-update until the new one has started.
+
 Help and source code
 --------------------
 https://github.com/zechs83/rusty-palcalc

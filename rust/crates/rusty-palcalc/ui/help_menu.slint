@@ -1,10 +1,10 @@
 // The Help menu in the tab bar: the colors (the original has them beside the menu), then the
-// original's order: Debug Logging, Export Crash Log, Check for Updates (shown but not
-// working yet), and About. Rust (src/app.rs) answers
+// original's order: Debug Logging, Export Crash Log, Check for Updates, and About. Rust (src/app.rs) answers
 // the callbacks; palcalc-app's log_file and crash_log modules do the work.
 import { Button, Palette } from "std-widgets.slint";
 import { Theme, Check, InvalidText, Card } from "widgets.slint";
 import { About } from "about.slint";
+import { Updates } from "updates.slint";
 
 export global HelpMenu {
     in property <bool> debug-logging;
@@ -137,8 +137,8 @@ export component HelpButton inherits Rectangle {
                 }
                 MenuRow {
                     text: "Check for Updates";
-                    enabled: false;
-                    help: "Not available yet.";
+                    help: "Ask GitHub whether there's a newer version. If there is, you choose whether to get it.";
+                    clicked => { Updates.check(); }
                 }
                 MenuRow {
                     text: "About";

@@ -12,6 +12,8 @@ publish.workspace = true
 [dependencies]
 # Local time for the log file (already in the lockfile through Slint).
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# Unpacks a downloaded update (already used by the save reader).
+flate2 = "1"
 log = "0.4"
 palcalc-data = { path = "../palcalc-data" }
 palcalc-ooz = { path = "../palcalc-ooz" }
@@ -26,6 +28,5 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 [dev-dependencies]
 # For the made-up saves borrowed from palcalc-savegame's tests.
-flate2 = "1"
 palcalc-gvas = { path = "../palcalc-gvas" }
 palcalc-save = { path = "../palcalc-save" }
