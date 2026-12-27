@@ -8,6 +8,10 @@ What changed in each version of Rusty PalCalc, newest first.
   Write it for players, not programmers.
 -->
 
+## Unreleased
+
+- If exporting, browsing for a save, or one of the Tools fails unexpectedly, the program now shows what went wrong and keeps working, instead of staying stuck on that step.
+
 ## 0.1.0-beta.7 - Dec 27, 2026
 
 - **Keep working while a search runs.** Targets, settings and Filters no longer lock, and you can look at your other Target Pals and their paths meanwhile. The search keeps using what you had when you pressed Run, and its paths go to the Target Pal it was started for. Only loading another save waits until it ends.

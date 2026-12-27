@@ -546,4 +546,46 @@ fn something_went_wrong(s: &Setup, screen: &Screen, data: &Path) {
     app.load_path(&s.good[0]);
     screen.advance(Duration::from_millis(100).as_millis() as u64);
     assert!(app.ui.global::<LoadSave>().get_has_save());
+    app.flush();
+    crash_in_the_background(s, screen, data);
+}
+
+/// Every background job ends its own "working" state when it crashes.
+fn crash_in_the_background(s: &Setup, screen: &Screen, data: &Path) {
+    let app = App::new(Options {
+        pick: Arc::new(|| panic!("browse")),
+        pick_csv: Arc::new(|| panic!("csv")),
+        pick_save_zip: Arc::new(|_| panic!("save zip")),
+        pick_crash_log: Arc::new(|| panic!("crash log")),
+        ..options(data, Vec::new(), None)
+    })
+    .unwrap();
+    app.ui.show().unwrap();
+    app.load_path(&s.good[0]);
+    screen.advance(100);
+    let (load, crash, help) = (
+        app.ui.global::<LoadSave>(),
+        app.ui.global::<Crash>(),
+        app.ui.global::<HelpMenu>(),
+    );
+    let crashed = |what: &str| {
+        assert!(crash.get_visible(), "{what}");
+        assert_eq!(crash.get_error_text(), what);
+        crash.invoke_close();
+    };
+    load.invoke_browse();
+    crashed("browse");
+    load.invoke_export_csv();
+    crashed("csv");
+    load.invoke_export_save();
+    assert!(!load.get_exporting(), "Export Save can be tried again");
+    crashed("save zip");
+    // From the crash box, so its own notice says it.
+    app.run_guarded(|| panic!("boom"));
+    help.invoke_export_crash_log();
+    assert!(!help.get_exporting());
+    assert!(help.get_notice_failed());
+    assert!(help.get_notice().contains("crash log"));
+    crashed("boom");
+    assert!(load.get_has_save() && load.get_can_load());
 }
