@@ -201,6 +201,26 @@ pub enum Error {
     Gvas(palcalc_gvas::Error),
     /// The data is readable, but a value C# needs is missing or of the wrong type.
     Data(String),
+    /// One of a world's files couldn't be read.
+    File { name: String, error: Box<Error> },
+}
+
+impl Error {
+    /// This error, naming the world's file it came from. A file that's gone stays as it is:
+    /// [`load_world`] looks for that, to read a Game Pass world again.
+    fn in_file(self, name: &str) -> Error {
+        match self {
+            Error::Save(palcalc_save::Error::Io(ref e))
+                if e.kind() == std::io::ErrorKind::NotFound =>
+            {
+                self
+            }
+            error => Error::File {
+                name: name.to_owned(),
+                error: Box::new(error),
+            },
+        }
+    }
 }
 
 impl fmt::Display for Error {
@@ -209,6 +229,10 @@ impl fmt::Display for Error {
             Error::Save(e) => e.fmt(f),
             Error::Gvas(e) => e.fmt(f),
             Error::Data(e) => f.write_str(e),
+            Error::File { name, error } => write!(
+                f,
+                "{name} may be damaged or incomplete. Copy the save again, or restore that file from a backup. ({error})"
+            ),
         }
     }
 }

@@ -623,6 +623,21 @@ pub fn load_world(world_folder: &Path, db: &GameData) -> Result<LoadedWorld, Err
 
 const LOAD_ATTEMPTS: usize = 3;
 
+/// The Pals in a storage file; `name` is what an error calls the file.
+fn read_storage(
+    files: &[PathBuf],
+    name: &str,
+    db: &GameData,
+    location: LocationType,
+    container_id: &str,
+    warnings: &mut Vec<String>,
+) -> Result<Vec<PalInstance>, Error> {
+    palcalc_save::read_save_parts(files)
+        .map_err(Error::from)
+        .and_then(|data| crate::read_storage_pals(&data, db, location, container_id, warnings))
+        .map_err(|e| e.in_file(name))
+}
+
 fn load_files(world_folder: &Path, files: WorldFiles, db: &GameData) -> Result<LoadedWorld, Error> {
     let mut warnings = Vec::new();
     let WorldFiles {
@@ -677,9 +692,15 @@ fn load_files(world_folder: &Path, files: WorldFiles, db: &GameData) -> Result<L
         .collect();
 
     let mut player_files = Vec::new();
+    // Whose storage has been read, and from which file.
+    let mut storage_files: Vec<(String, String)> = Vec::new();
     for save in &valid_players {
-        let data = palcalc_save::read_save_parts(&save.files)?;
-        let Some(player) = crate::read_player(&data, &mut warnings)? else {
+        let name = format!("Players/{}.sav", save.stem);
+        let player = palcalc_save::read_save_parts(&save.files)
+            .map_err(Error::from)
+            .and_then(|data| crate::read_player(&data, &mut warnings))
+            .map_err(|e| e.in_file(&name))?;
+        let Some(player) = player else {
             continue;
         };
         if let Some(status) = file_statuses.iter_mut().find(|f| f.stem == save.stem) {
@@ -688,34 +709,37 @@ fn load_files(world_folder: &Path, files: WorldFiles, db: &GameData) -> Result<L
         let dps_pals = if save.dps.is_empty() {
             None
         } else {
-            let data = palcalc_save::read_save_parts(&save.dps)?;
-            Some(crate::read_storage_pals(
-                &data,
+            let name = format!("Players/{}_dps.sav", save.stem);
+            let pals = read_storage(
+                &save.dps,
+                &name,
                 db,
                 LocationType::DimensionalPalStorage,
                 &dps_container_id(&player.player_id),
                 &mut warnings,
-            )?)
+            )?;
+            // (C# fails here too)
+            if let Some((_, other)) = storage_files.iter().find(|(id, _)| *id == player.player_id) {
+                return Err(Error::Data(format!(
+                    "{other} and {name} belong to the same player. If one is a backup copy, move it out of the Players folder."
+                )));
+            }
+            storage_files.push((player.player_id.clone(), name));
+            Some(pals)
         };
-        // (C# fails here when two player files are the same player's and both have storage)
-        if dps_pals.is_some()
-            && player_files.iter().any(|p: &PlayerData| {
-                p.dps_pals.is_some() && p.player.player_id == player.player_id
-            })
-        {
-            return Err(same_key(&player.player_id));
-        }
         player_files.push(PlayerData { player, dps_pals });
     }
 
-    let data = palcalc_save::read_save_parts(&level)?;
-    let world = crate::read_world(&data, &mut warnings)?;
+    let world = palcalc_save::read_save_parts(&level)
+        .map_err(Error::from)
+        .and_then(|data| crate::read_world(&data, &mut warnings))
+        .map_err(|e| e.in_file("Level.sav"))?;
 
     let has_global_palbox = !files.global_palbox.is_empty();
     let gps_pals = if has_global_palbox {
-        let data = palcalc_save::read_save_parts(&files.global_palbox)?;
-        Some(crate::read_storage_pals(
-            &data,
+        Some(read_storage(
+            &files.global_palbox,
+            "GlobalPalStorage.sav",
             db,
             LocationType::GlobalPalStorage,
             GPS_CONTAINER_ID,
