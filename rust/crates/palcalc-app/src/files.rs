@@ -182,7 +182,7 @@ pub struct TargetPalsFile {
     pub version: i32,
     pub targets: Option<List<TargetPalRecord>>,
     /// Not written when there are none.
-    pub groups: Option<List<TargetGroupRecord>>,
+    pub groups: Option<List<GroupRecord>>,
 }
 
 impl Default for TargetPalsFile {
@@ -195,13 +195,13 @@ impl Default for TargetPalsFile {
     }
 }
 
-/// One group of Target Pals. Rusty PalCalc only.
+/// One group of Target Pals or presets. Rusty PalCalc only.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct TargetGroupRecord {
+pub struct GroupRecord {
     pub name: Option<String>,
     pub collapsed: bool,
-    /// The ids of its Target Pals.
-    pub targets: Option<List<String>>,
+    /// The ids of its Target Pals (`targets` in the file), or its presets' names (`presets`).
+    pub members: Option<List<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -239,6 +239,8 @@ impl Default for TargetPalRecord {
 pub struct PassivePresetsFile {
     pub version: i32,
     pub presets: Option<List<PassivePresetRecord>>,
+    /// Not written when there are none.
+    pub groups: Option<List<GroupRecord>>,
 }
 
 impl Default for PassivePresetsFile {
@@ -246,6 +248,7 @@ impl Default for PassivePresetsFile {
         PassivePresetsFile {
             version: 1,
             presets: Some(Vec::new()),
+            groups: None,
         }
     }
 }
@@ -839,6 +842,36 @@ fn write_allow_list(w: &mut Writer, name: &str, list: Option<&AllowListState>) {
     }
 }
 
+/// `members` is what the file calls them.
+fn read_groups(v: &Value, members: &str) -> Result<Option<List<GroupRecord>>, JsonError> {
+    list(v, "groups", |i| {
+        object(i, "a group", |o, g: &mut GroupRecord| {
+            field(o, "name", &mut g.name, |v| opt_string(v, "name"))?;
+            field(o, "collapsed", &mut g.collapsed, |v| {
+                bool_value(v, "collapsed")
+            })?;
+            field(o, members, &mut g.members, |v| strings(v, members))
+        })
+    })
+}
+
+fn write_groups(w: &mut Writer, groups: Option<&[Option<GroupRecord>]>, members: &str) {
+    let Some(groups) = groups else {
+        return;
+    };
+    w.property("groups");
+    w.begin_array();
+    for group in groups.iter().flatten() {
+        w.begin_object();
+        w.opt_string("name", group.name.as_deref());
+        w.property("collapsed");
+        w.bool(group.collapsed);
+        w.opt_strings(members, group.members.as_deref());
+        w.end_object();
+    }
+    w.end_array();
+}
+
 impl TargetPalsFile {
     pub fn from_json(v: &Value) -> Result<Option<TargetPalsFile>, JsonError> {
         object(v, "targets", |o, f: &mut TargetPalsFile| {
@@ -864,17 +897,7 @@ impl TargetPalsFile {
                     })
                 })
             })?;
-            field(o, "groups", &mut f.groups, |v| {
-                list(v, "groups", |i| {
-                    object(i, "a group", |o, g: &mut TargetGroupRecord| {
-                        field(o, "name", &mut g.name, |v| opt_string(v, "name"))?;
-                        field(o, "collapsed", &mut g.collapsed, |v| {
-                            bool_value(v, "collapsed")
-                        })?;
-                        field(o, "targets", &mut g.targets, |v| strings(v, "targets"))
-                    })
-                })
-            })
+            field(o, "groups", &mut f.groups, |v| read_groups(v, "targets"))
         })
     }
 
@@ -904,19 +927,7 @@ impl TargetPalsFile {
             }
             w.end_array();
         }
-        if let Some(groups) = &self.groups {
-            w.property("groups");
-            w.begin_array();
-            for group in groups.iter().flatten() {
-                w.begin_object();
-                w.opt_string("name", group.name.as_deref());
-                w.property("collapsed");
-                w.bool(group.collapsed);
-                w.opt_strings("targets", group.targets.as_deref());
-                w.end_object();
-            }
-            w.end_array();
-        }
+        write_groups(&mut w, self.groups.as_deref(), "targets");
         w.end_object();
         w.finish()
     }
@@ -938,7 +949,8 @@ impl PassivePresetsFile {
                         })
                     })
                 })
-            })
+            })?;
+            field(o, "groups", &mut f.groups, |v| read_groups(v, "presets"))
         })
     }
 
@@ -962,6 +974,7 @@ impl PassivePresetsFile {
             }
             w.end_array();
         }
+        write_groups(&mut w, self.groups.as_deref(), "presets");
         w.end_object();
         w.finish()
     }

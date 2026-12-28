@@ -1,11 +1,12 @@
-// The Passive Skill Presets window: every preset with its passives, a search box, and
-// Apply, Rename, Overwrite, and Delete. It opens from the Presets button in the Target
+// The Passive Skill Presets window: every preset with its passives, sorted into groups as
+// the Target Pals are, a search box, and Apply, Rename, Overwrite, and Delete. It opens from the Presets button in the Target
 // editor (Save as Preset sits beside that button) and closes with Close, ×, Escape, or by
 // applying a preset. Rust fills it through the Target global (src/app.rs). The name and
 // confirm boxes open on top of it.
 import { ScrollView, Palette } from "std-widgets.slint";
 import { Theme, MutedText, Panel, RankBadge, Button, LineEdit } from "widgets.slint";
-import { Target, Dialog, PresetPassive } from "target.slint";
+import { Target, Dialog, PresetItem, PresetPassive } from "target.slint";
+import { MoveButton, GroupHeading, DragArea, DropLine } from "groups.slint";
 
 // Up to four passives on one line, each with its rank icon.
 component PassiveLine inherits HorizontalLayout {
@@ -33,6 +34,109 @@ component PassiveLine inherits HorizontalLayout {
             overflow: elide;
         }
     }
+}
+
+component PresetRow inherits Rectangle {
+    in property <PresetItem> preset;
+    in property <bool> striped;
+    callback focused();
+    property <bool> has-focus: row-keys.has-focus || rename.has-focus || overwrite.has-focus || delete.has-focus || move.has-focus;
+    changed has-focus => { if self.has-focus { root.focused(); } }
+    background: Target.preset-dragged >= 0 && Target.preset-drag-over == root.preset.group ? Palette.accent-background.transparentize(0.88)
+        : row-area.has-hover ? Palette.accent-background.transparentize(0.85)
+        : root.striped ? Palette.alternate-background : transparent;
+    opacity: Target.preset-dragged == root.preset.index ? 0.5 : 1;
+    row-area := DragArea {
+        mouse-cursor: Target.preset-dragged >= 0 ? grabbing : pointer;
+        accessible-role: button;
+        accessible-label: "Apply " + root.preset.name + ". " + root.preset.summary;
+        accessible-action-default => { Target.preset-apply(root.preset.index); }
+        can-drag: Target.preset-groups.length > 0;
+        picked => { Target.preset-apply(root.preset.index); }
+        drag-started => {
+            Target.preset-drag-over = -2;
+            Target.preset-drag-name = root.preset.name;
+            Target.preset-dragged = root.preset.index;
+        }
+        drag-moved(x, y) => { Target.preset-drag-at = { x: x, y: y }; }
+        drag-ended => { Target.preset-dragged = -1; }
+        dropped => {
+            if Target.preset-drag-over != -2 { Target.preset-move(root.preset.index, Target.preset-drag-over); }
+        }
+    }
+    row-keys := FocusScope {
+        width: 0;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                Target.preset-apply(root.preset.index);
+                return accept;
+            }
+            reject
+        }
+    }
+    if row-keys.has-focus: Rectangle {
+        border-width: 1px;
+        border-radius: 4px;
+        border-color: Palette.foreground.transparentize(0.4);
+    }
+    HorizontalLayout {
+        padding: 10px;
+        spacing: 6px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 5px;
+            Text {
+                text: root.preset.name;
+                font-weight: 600;
+                overflow: elide;
+            }
+            if root.preset.required.length > 0: PassiveLine { label: "Required"; passives: root.preset.required; }
+            if root.preset.optional.length > 0: PassiveLine { label: "Optional"; passives: root.preset.optional; }
+            if root.preset.required.length + root.preset.optional.length == 0: MutedText { text: "No passives"; }
+        }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 6px;
+                rename := Button {
+                    text: "Rename";
+                    clicked => { Target.preset-rename(root.preset.index); }
+                }
+                overwrite := Button {
+                    text: "Overwrite";
+                    clicked => { Target.preset-overwrite(root.preset.index); }
+                    Tooltip { text: @markdown("Replace this preset's passives with the ones chosen now."); }
+                }
+                delete := Button {
+                    text: "Delete";
+                    clicked => { Target.preset-delete(root.preset.index); }
+                }
+                move := MoveButton {
+                    width: 28px;
+                    name: root.preset.name;
+                    group: root.preset.group;
+                    groups: Target.preset-groups;
+                    move-to(group) => { Target.preset-move(root.preset.index, group); }
+                    new-group => { Target.preset-new-group(root.preset.index); }
+                }
+            }
+        }
+    }
+}
+
+component PresetGroupHeading inherits GroupHeading {
+    in property <PresetItem> preset;
+    name: root.preset.name;
+    group: root.preset.group;
+    count: root.preset.count;
+    collapsed: root.preset.collapsed;
+    drop-here: Target.preset-dragged >= 0 && Target.preset-drag-over == root.preset.group;
+    delete-help: "Its presets are kept.";
+    has-menu: Target.preset-query == "";
+    toggle => { Target.preset-toggle-group(root.preset.group); }
+    rename => { Target.preset-rename-group(root.preset.group); }
+    delete => { Target.preset-delete-group(root.preset.group); }
 }
 
 export component PresetsOverlay inherits Panel {
@@ -71,75 +175,29 @@ export component PresetsOverlay inherits Panel {
                 alignment: start;
                 // Scroll by the real height of the rows.
                 min-height: self.preferred-height;
-                for preset[i] in Target.presets: row := Rectangle {
-                    // Tab can reach a row that's scrolled away, so bring it into view.
-                    property <bool> has-focus: row-keys.has-focus || rename.has-focus || overwrite.has-focus || delete.has-focus;
-                    changed has-focus => {
-                        if self.has-focus {
-                            if self.y + list.content-y < 0 {
-                                list.content-y = -self.y;
-                            } else if self.y + self.height + list.content-y > list.visible-height {
-                                list.content-y = list.visible-height - self.y - self.height;
-                            }
-                        }
+                for preset[i] in Target.presets: line := DropLine {
+                    dragging: Target.preset-dragged >= 0;
+                    pointer: Target.preset-drag-at;
+                    list-at: list.absolute-position;
+                    list-width: list.width;
+                    list-height: list.height;
+                    entered => {
+                        Target.preset-drag-over = preset.group;
+                        Target.preset-drag-line = i;
                     }
-                    background: row-area.has-hover ? Palette.accent-background.transparentize(0.85)
-                        : Math.mod(i, 2) == 1 ? Palette.alternate-background : transparent;
-                    row-area := TouchArea {
-                        mouse-cursor: pointer;
-                        accessible-role: button;
-                        accessible-label: "Apply " + preset.name + ". " + preset.summary;
-                        accessible-action-default => { Target.preset-apply(preset.index); }
-                        clicked => { Target.preset-apply(preset.index); }
+                    left => {
+                        if Target.preset-drag-line == i { Target.preset-drag-over = -2; }
                     }
-                    row-keys := FocusScope {
-                        width: 0;
-                        key-pressed(event) => {
-                            if event.text == " " || event.text == Key.Return {
-                                Target.preset-apply(preset.index);
-                                return accept;
-                            }
-                            reject
-                        }
-                    }
-                    if row-keys.has-focus: Rectangle {
-                        border-width: 1px;
-                        border-radius: 4px;
-                        border-color: Palette.foreground.transparentize(0.4);
-                    }
-                    HorizontalLayout {
-                        padding: 10px;
-                        spacing: 6px;
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            alignment: center;
-                            spacing: 5px;
-                            Text {
-                                text: preset.name;
-                                font-weight: 600;
-                                overflow: elide;
-                            }
-                            if preset.required.length > 0: PassiveLine { label: "Required"; passives: preset.required; }
-                            if preset.optional.length > 0: PassiveLine { label: "Optional"; passives: preset.optional; }
-                            if preset.required.length + preset.optional.length == 0: MutedText { text: "No passives"; }
-                        }
-                        VerticalLayout {
-                            alignment: center;
-                            HorizontalLayout {
-                                spacing: 6px;
-                                rename := Button {
-                                    text: "Rename";
-                                    clicked => { Target.preset-rename(preset.index); }
-                                }
-                                overwrite := Button {
-                                    text: "Overwrite";
-                                    clicked => { Target.preset-overwrite(preset.index); }
-                                    Tooltip { text: @markdown("Replace this preset's passives with the ones chosen now."); }
-                                }
-                                delete := Button {
-                                    text: "Delete";
-                                    clicked => { Target.preset-delete(preset.index); }
-                                }
+                    if preset.heading: PresetGroupHeading { preset: preset; }
+                    if !preset.heading: PresetRow {
+                        preset: preset;
+                        striped: Math.mod(i, 2) == 1;
+                        // Tab can reach a row that's scrolled away, so bring it into view.
+                        focused => {
+                            if line.y + list.content-y < 0 {
+                                list.content-y = -line.y;
+                            } else if line.y + line.height + list.content-y > list.visible-height {
+                                list.content-y = list.visible-height - line.y - line.height;
                             }
                         }
                     }
@@ -147,5 +205,30 @@ export component PresetsOverlay inherits Panel {
             }
         }
     }
-    MutedText { text: Target.preset-current; }
+    // (under the list, so Tab goes from the search straight to what it found)
+    HorizontalLayout {
+        spacing: 6px;
+        MutedText {
+            text: Target.preset-current;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        Button {
+            text: "Clear All Presets";
+            enabled: Target.can-clear-presets;
+            clicked => { Target.presets-clear(); }
+            Tooltip { text: @markdown("Delete every preset and group, to start from an empty list."); }
+        }
+        Button {
+            text: "New Group";
+            clicked => { Target.preset-new-group(-1); }
+            Tooltip { text: @markdown("Make a group to sort your presets into. Drag them onto it, or use the ⋮ on a preset."); }
+        }
+        Button {
+            text: "Add Built-in Presets";
+            enabled: Target.can-add-builtin;
+            clicked => { Target.presets-add-builtin(); }
+            Tooltip { text: @markdown("Add the presets that come with Rusty PalCalc and aren't in your list."); }
+        }
+    }
 }

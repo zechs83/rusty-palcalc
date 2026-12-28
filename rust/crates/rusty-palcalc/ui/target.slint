@@ -13,9 +13,17 @@ export struct PresetPassive {
     rank: int,
 }
 
-// `index` is the preset's place in the whole list, which a search may shorten.
+// One line of the presets window: a preset, or the heading of a group.
 export struct PresetItem {
+    // The preset's place in the whole list, which a search may shorten.
     index: int,
+    // The group it's in, or the heading's own; -1 for none.
+    group: int,
+    heading: bool,
+    // For a heading: whether its presets are hidden, and how many it has.
+    collapsed: bool,
+    count: int,
+    // A preset's name, or a heading's.
     name: string,
     summary: string,
     required: [PresetPassive],
@@ -55,6 +63,19 @@ export global Target {
     in property <bool> presets-open;
     in property <string> preset-query;
     in property <string> preset-count;
+    // The names of the groups.
+    in property <[string]> preset-groups;
+    // Some built-in presets aren't in the list.
+    in property <bool> can-add-builtin;
+    // There are presets or groups.
+    in property <bool> can-clear-presets;
+    // The preset being dragged (-1 for none), its name, and where the pointer is in the window.
+    in-out property <int> preset-dragged: -1;
+    in-out property <string> preset-drag-name;
+    in-out property <Point> preset-drag-at;
+    // The group under the pointer (-1 for No group, -2 for nothing), and the line that said so.
+    in-out property <int> preset-drag-over: -2;
+    in-out property <int> preset-drag-line;
     // False while no passive is chosen, so an empty preset isn't saved by accident.
     in property <bool> can-save-preset;
     // The passives chosen now, which Overwrite would store.
@@ -88,6 +109,14 @@ export global Target {
     callback preset-overwrite(index: int);
     callback preset-delete(index: int);
     callback preset-save-new();
+    // A preset's index, and the group it goes to; -1 for none.
+    callback preset-move(index: int, group: int);
+    callback preset-new-group(preset: int);
+    callback preset-rename-group(index: int);
+    callback preset-delete-group(index: int);
+    callback preset-toggle-group(index: int);
+    callback presets-add-builtin();
+    callback presets-clear();
 }
 
 export global Dialog {
@@ -100,6 +129,8 @@ export global Dialog {
     in property <string> name-error;
     in property <bool> can-save;
     in property <string> confirm-label;
+    // Saying yes loses nothing, so its button isn't red.
+    in property <bool> harmless;
     callback name-edited(text: string);
     callback save();
     callback confirm();

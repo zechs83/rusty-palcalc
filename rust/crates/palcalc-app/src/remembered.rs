@@ -22,10 +22,11 @@ use std::cmp::Ordering;
 use palcalc_data::{AttackIdx, GameData, PalIdx, PassiveIdx};
 
 use crate::files::{
-    AllowListState, FiltersState, GameSettingsState, List, PassivePresetRecord, PassivePresetsFile,
-    PortableSettings, RecentSaveEntry, SolverSettingsState, SurgerySettingsState,
-    TargetGroupRecord, TargetPalRecord, TargetPalsFile, WorldPlayerSelection,
+    AllowListState, FiltersState, GameSettingsState, GroupRecord, List, PassivePresetRecord,
+    PassivePresetsFile, PortableSettings, RecentSaveEntry, SolverSettingsState,
+    SurgerySettingsState, TargetPalRecord, TargetPalsFile, WorldPlayerSelection,
 };
+use crate::groups::{self, Group};
 
 /// The recent-saves list never grows past this (C# `RecentSaveList.MaxEntries`).
 pub const MAX_RECENT_SAVES: usize = 8;
@@ -110,14 +111,28 @@ impl ThemeChoice {
     }
 }
 
-/// A named group of Target Pals on the dashboard.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct TargetGroup {
-    pub name: String,
-    /// Only its heading shows.
-    pub collapsed: bool,
-    /// The ids of its cards. They show in the list's own order.
-    pub cards: Vec<String>,
+/// Groups as a file holds them; what's wrong in them is put right by [`groups::restored`].
+fn groups_from_file(records: Option<&[Option<GroupRecord>]>) -> Vec<Group> {
+    let records = records.unwrap_or_default().iter().flatten();
+    records
+        .map(|record| Group {
+            name: record.name.clone().unwrap_or_default(),
+            collapsed: record.collapsed,
+            members: record.members.iter().flatten().flatten().cloned().collect(),
+        })
+        .collect()
+}
+
+/// `None` without groups, so nothing is written.
+fn groups_to_file(groups: &[Group]) -> Option<List<GroupRecord>> {
+    let record = |group: &Group| {
+        Some(GroupRecord {
+            name: Some(group.name.clone()),
+            collapsed: group.collapsed,
+            members: Some(group.members.iter().cloned().map(Some).collect()),
+        })
+    };
+    (!groups.is_empty()).then(|| groups.iter().map(record).collect())
 }
 
 /// Everything the app remembers between launches.
@@ -142,8 +157,10 @@ pub struct Remembered {
     /// The dashboard's Target Pals.
     pub targets: Vec<SavedTarget>,
     /// The groups those are sorted into. Rusty PalCalc only.
-    pub target_groups: Vec<TargetGroup>,
+    pub target_groups: Vec<Group>,
     pub presets: Vec<Preset>,
+    /// The groups the presets are sorted into. Rusty PalCalc only.
+    pub preset_groups: Vec<Group>,
 }
 
 impl Remembered {
@@ -164,6 +181,7 @@ impl Remembered {
             targets: Vec::new(),
             target_groups: Vec::new(),
             presets: Vec::new(),
+            preset_groups: Vec::new(),
         }
     }
 
@@ -339,14 +357,7 @@ impl Remembered {
         if !restored.is_empty() {
             self.targets = restored;
         }
-        let groups = file.groups.as_deref().unwrap_or_default().iter().flatten();
-        self.target_groups = groups
-            .map(|record| TargetGroup {
-                name: record.name.clone().unwrap_or_default(),
-                collapsed: record.collapsed,
-                cards: record.targets.iter().flatten().flatten().cloned().collect(),
-            })
-            .collect();
+        self.target_groups = groups_from_file(file.groups.as_deref());
     }
 
     fn restore_presets(&mut self, db: &GameData, file: &PassivePresetsFile) {
@@ -363,6 +374,9 @@ impl Remembered {
             };
             self.insert_preset(preset);
         }
+        let saved = groups_from_file(file.groups.as_deref());
+        let known = |name: &str| self.presets.iter().any(|p| p.name == name);
+        self.preset_groups = groups::restored(&saved, known);
     }
 
     /// Adds a preset in name order, after any that sort the same (C#
@@ -496,18 +510,7 @@ impl Remembered {
                     })
                     .collect(),
             ),
-            groups: (!self.target_groups.is_empty()).then(|| {
-                self.target_groups
-                    .iter()
-                    .map(|group| {
-                        Some(TargetGroupRecord {
-                            name: Some(group.name.clone()),
-                            collapsed: group.collapsed,
-                            targets: Some(group.cards.iter().cloned().map(Some).collect()),
-                        })
-                    })
-                    .collect()
-            }),
+            groups: groups_to_file(&self.target_groups),
         }
     }
 
@@ -534,6 +537,7 @@ impl Remembered {
                     })
                     .collect(),
             ),
+            groups: groups_to_file(&self.preset_groups),
         }
     }
 }

@@ -26,6 +26,7 @@ export { PalRowItem } from "load_save.slint";
 export { TreeRowItem, ContainerItem, PalCheckItem } from "filters.slint";
 export { PresetItem, PresetPassive } from "target.slint";
 import { PresetsOverlay } from "presets.slint";
+import { DragLabel } from "groups.slint";
 
 export global Nav {
     in property <bool> show-other-tabs;
@@ -197,6 +198,11 @@ export component MainWindow inherits Window {
     if About.licenses-visible: LicensesOverlay { }
     if PassiveSearch.visible: PassiveSearchOverlay { }
     if Target.presets-open: PresetsOverlay { }
+    if Target.preset-dragged >= 0: DragLabel {
+        x: Target.preset-drag-at.x + 12px;
+        y: Target.preset-drag-at.y + 8px;
+        name: Target.preset-drag-name;
+    }
     if Tools.visible: ToolOverlay { }
     if StepTime.visible: StepTimeOverlay { }
     if Places.visible: PlacesOverlay { }
@@ -266,7 +272,13 @@ export component MainWindow inherits Window {
                         HorizontalLayout {
                             spacing: 8px;
                             alignment: end;
-                            ColorButton {
+                            if Dialog.harmless: Button {
+                                text: Dialog.confirm-label;
+                                min-width: 96px;
+                                primary: true;
+                                clicked => { Dialog.confirm(); }
+                            }
+                            if !Dialog.harmless: ColorButton {
                                 text: Dialog.confirm-label;
                                 fill: Theme.blocked;
                                 hover-color: Theme.blocked-hover;
