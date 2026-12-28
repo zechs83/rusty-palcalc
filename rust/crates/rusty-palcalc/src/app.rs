@@ -27,7 +27,7 @@
 use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -1003,7 +1003,7 @@ impl Inner {
             return;
         };
         let text = panic_text(payload.as_ref());
-        log::error!("Unhandled error on the UI thread: {text}");
+        log::error!("Unhandled error: {text}");
         let show = {
             let mut s = self.state.borrow_mut();
             !std::mem::replace(&mut s.crash_showing, true)
@@ -1021,20 +1021,30 @@ impl Inner {
             );
         }
         self.push();
+        // (not part of `push`)
+        self.push_tool();
     }
 
-    /// Runs `job` (on another thread unless [`Background::Inline`]), then `done` with its
-    /// result on the window's thread.
+    /// Runs `job` (on another thread unless [`Background::Inline`]), then on the window's
+    /// thread `settle`, which ends any "working" state the job had, and `done` with the
+    /// result. A job that crashed shows the crash box instead of calling `done`, so nothing
+    /// is left waiting for it.
     fn spawn<T: Send + 'static>(
         self: &Rc<Self>,
         job: impl FnOnce() -> T + Send + 'static,
+        settle: impl FnOnce(&mut State) + 'static,
         done: impl FnOnce(&Rc<Inner>, T) + 'static,
     ) {
+        let job = move || catch_unwind(AssertUnwindSafe(job));
+        let finish = move |me: &Rc<Inner>, result: std::thread::Result<T>| {
+            settle(&mut me.state.borrow_mut());
+            me.guard(|| match result {
+                Ok(result) => done(me, result),
+                Err(panic) => resume_unwind(panic),
+            });
+        };
         match self.options.background {
-            Background::Inline | Background::InlineHoldSearch => {
-                let result = job();
-                done(self, result);
-            }
+            Background::Inline | Background::InlineHoldSearch => finish(self, job()),
             Background::Threads => {
                 let id = NEXT_JOB.with(|n| {
                     n.set(n.get() + 1);
@@ -1045,9 +1055,8 @@ impl Inner {
                     w.borrow_mut().insert(
                         id,
                         Box::new(move |any: Box<dyn Any + Send>| {
-                            let result = *any.downcast::<T>().expect("the job's own result");
-                            let me2 = me.clone();
-                            me2.guard(|| done(&me, result));
+                            let result = any.downcast().expect("the job's own result");
+                            finish(&me, *result);
                         }),
                     )
                 });
@@ -1225,6 +1234,7 @@ impl Inner {
         let detect = self.options.detect.clone();
         self.spawn(
             move || catch_unwind(AssertUnwindSafe(|| detect())).unwrap_or_default(),
+            |_| {},
             |me, found| {
                 {
                     let mut s = me.state.borrow_mut();
@@ -1277,6 +1287,7 @@ impl Inner {
                     ))
                 })
             },
+            |s| s.loading = false,
             move |me, mut result| {
                 if result
                     .as_ref()
@@ -1315,7 +1326,6 @@ impl Inner {
     fn finish_load(self: &Rc<Self>, path: String, result: Result<LoadedWorld, String>) {
         let loaded = {
             let mut s = self.state.borrow_mut();
-            s.loading = false;
             let loaded = match result {
                 Ok(world) => {
                     for warning in &world.warnings {
@@ -1392,7 +1402,8 @@ impl Inner {
         }
         let pick = self.options.pick.clone();
         self.spawn(
-            move || catch_unwind(AssertUnwindSafe(|| pick())).ok().flatten(),
+            move || pick(),
+            |_| {},
             |me, picked| {
                 let Some(file) = picked else {
                     return;
@@ -1434,27 +1445,31 @@ impl Inner {
         self.push();
         let pick = self.options.pick_crash_log.clone();
         let data_folder = self.options.data_folder.clone();
+        let write = move || {
+            let mut out = pick()?;
+            if out.extension().is_none() {
+                out.set_extension("zip");
+            }
+            let entries = crash_log::entries(&data_folder, &saves, &out);
+            log::debug!(
+                "Writing a crash log with {} files to {}",
+                entries.len(),
+                out.display()
+            );
+            Some(
+                crash_log::write_zip(&out, &entries, crash_log::Unreadable::LeaveOut).map(|()| out),
+            )
+        };
         self.spawn(
+            // Its own notice tells of a crash: the crash box may be open already.
             move || {
-                let mut out = catch_unwind(AssertUnwindSafe(|| pick())).ok().flatten()?;
-                if out.extension().is_none() {
-                    out.set_extension("zip");
-                }
-                let entries = crash_log::entries(&data_folder, &saves, &out);
-                log::debug!(
-                    "Writing a crash log with {} files to {}",
-                    entries.len(),
-                    out.display()
-                );
-                Some(
-                    crash_log::write_zip(&out, &entries, crash_log::Unreadable::LeaveOut)
-                        .map(|()| out),
-                )
+                catch_unwind(AssertUnwindSafe(write))
+                    .unwrap_or_else(|p| Some(Err(std::io::Error::other(panic_text(p.as_ref())))))
             },
+            |s| s.crash_log_exporting = false,
             |me, outcome| {
                 {
                     let mut s = me.state.borrow_mut();
-                    s.crash_log_exporting = false;
                     match outcome {
                         None => {}
                         Some(Ok(path)) => {
@@ -1492,9 +1507,7 @@ impl Inner {
         self.spawn(
             move || {
                 let name = save_export::default_file_name(&folder);
-                let mut path = catch_unwind(AssertUnwindSafe(|| pick(&name)))
-                    .ok()
-                    .flatten()?;
+                let mut path = pick(&name)?;
                 if path.extension().is_none() {
                     path.set_extension("zip");
                 }
@@ -1503,10 +1516,10 @@ impl Inner {
                     Err(e) => Err(csv_export::failed_note(&path, &e)),
                 })
             },
+            |s| s.save_exporting = false,
             move |me, outcome| {
                 {
                     let mut s = me.state.borrow_mut();
-                    s.save_exporting = false;
                     // Another save may have been loaded meanwhile; the note says which file.
                     match outcome {
                         None => {}
@@ -1546,7 +1559,7 @@ impl Inner {
         let pick = self.options.pick_csv.clone();
         self.spawn(
             move || {
-                let mut path = catch_unwind(AssertUnwindSafe(|| pick())).ok().flatten()?;
+                let mut path = pick()?;
                 if path.extension().is_none() {
                     path.set_extension("csv");
                 }
@@ -1555,6 +1568,7 @@ impl Inner {
                     Err(e) => Err(csv_export::failed_note(&path, &e)),
                 })
             },
+            |_| {},
             move |me, outcome| {
                 let Some(outcome) = outcome else {
                     return;
@@ -2899,6 +2913,7 @@ impl Inner {
                     catch_unwind(AssertUnwindSafe(|| solver.solve(&prepared, &host)))
                         .unwrap_or_else(|_| Err("The solver stopped unexpectedly.".into()))
                 },
+                |_| {},
                 move |me, result| me.finish_search(run_id, result, pals, grids),
             );
         };
@@ -3994,7 +4009,12 @@ impl Inner {
             (s.tool_run, job)
         };
         self.push_tool();
-        self.spawn(job, move |me, (prepared, groups)| {
+        let settle = move |s: &mut State| {
+            if let Some(tool) = s.tool.as_mut().filter(|_| s.tool_run == run) {
+                tool.working = false;
+            }
+        };
+        self.spawn(job, settle, move |me, (prepared, groups)| {
             {
                 let mut s = me.state.borrow_mut();
                 if s.tool_run != run {
@@ -4003,7 +4023,6 @@ impl Inner {
                 let Some(tool) = &mut s.tool else {
                     return;
                 };
-                tool.working = false;
                 tool.prepared = Some(prepared);
                 tool.groups = groups;
             }
