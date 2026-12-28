@@ -385,10 +385,36 @@ impl ViewState {
         viewport_width: f64,
         viewport_height: f64,
     ) -> ViewState {
+        self.zoom_within(
+            (MIN_ZOOM, MAX_ZOOM),
+            factor,
+            anchor_x,
+            anchor_y,
+            content_width,
+            content_height,
+            viewport_width,
+            viewport_height,
+        )
+    }
+
+    /// Zooms around a point of the viewport, between these limits. (The tree has its own,
+    /// [`ViewState::zoom_at`]; the map's depend on its frame.)
+    #[allow(clippy::too_many_arguments)]
+    pub fn zoom_within(
+        self,
+        (least, most): (f64, f64),
+        factor: f64,
+        anchor_x: f64,
+        anchor_y: f64,
+        content_width: f64,
+        content_height: f64,
+        viewport_width: f64,
+        viewport_height: f64,
+    ) -> ViewState {
         if factor <= 0.0 || !factor.is_finite() || self.zoom <= 0.0 {
             return self;
         }
-        let next = Self::clamp_zoom(self.zoom * factor);
+        let next = (self.zoom * factor).max(least).min(most);
         if (next - self.zoom).abs() < 0.0000001 {
             return self;
         }
