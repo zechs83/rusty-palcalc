@@ -965,6 +965,7 @@ fn connect(ui: &MainWindow, inner: &Rc<Inner>) {
         .tool_tree_clicked(guild, player));
     on!(tools, on_container_clicked, |me, index| me
         .tool_container_clicked(index));
+    on!(tools, on_show_place, |me, pal| me.open_tool_place(pal));
     let solve = ui.global::<Solve>();
     on!(solve, on_box_edited, |me, which, text| me
         .box_edited(which, &text));
@@ -4322,6 +4323,15 @@ impl Inner {
         self.open_places(pals);
     }
 
+    /// Shows where a Pal on one of the Tools' cards is.
+    fn open_tool_place(self: &Rc<Self>, pal: i32) {
+        let place = usize::try_from(pal).ok().and_then(|pal| {
+            let s = self.state.borrow();
+            s.tool.as_ref()?.prepared.as_ref()?.place(pal)
+        });
+        self.open_places(Vec::from_iter(place));
+    }
+
     /// Opens the Pal Location window, and reads the map if one of these is at a base.
     fn open_places(self: &Rc<Self>, pals: Vec<PalPlace>) {
         if pals.is_empty() {
@@ -5508,6 +5518,7 @@ fn tool_pal_item(name: &str, owned: Option<&breedable_tool::OwnedCard>) -> ToolP
         owner: owned.map_or("", |o| o.owner.as_str()).into(),
         place: owned.map_or("", |o| o.place.as_str()).into(),
         details: owned.map_or("", |o| o.details.as_str()).into(),
+        pal: owned.map_or(-1, |o| o.pal as i32),
     }
 }
 
