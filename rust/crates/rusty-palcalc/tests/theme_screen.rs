@@ -1,5 +1,5 @@
 //! Help > Theme: the colors change at once, are kept for next time, and stay when the
-//! settings are reset.
+//! settings are reset. The dashboard's Save section, open or folded, is kept the same way.
 //!
 //! Slint allows one platform per process, so this is one test that runs the steps in order.
 
@@ -7,7 +7,7 @@ mod common;
 
 use std::path::PathBuf;
 
-use rusty_palcalc::{Dialog, HelpMenu, Nav, Theme, headless};
+use rusty_palcalc::{Dashboard, Dialog, HelpMenu, Nav, Theme, headless};
 use slint::ComponentHandle;
 
 #[test]
@@ -48,4 +48,19 @@ fn theme() {
     assert!(colors.get_dark());
     app.flush();
     assert!(!settings().contains("theme"));
+
+    // The dashboard's Save section.
+    let dashboard = app.ui.global::<Dashboard>();
+    assert!(dashboard.get_save_open(), "open at first");
+    assert!(!settings().contains("saveSectionCollapsed"));
+    dashboard.invoke_save_toggled(false);
+    app.flush();
+    assert!(settings().contains("\"saveSectionCollapsed\": true"));
+    let app = common::open(&data, &screen);
+    let dashboard = app.ui.global::<Dashboard>();
+    assert!(!dashboard.get_save_open());
+    dashboard.invoke_save_toggled(true);
+    app.flush();
+    assert!(dashboard.get_save_open());
+    assert!(!settings().contains("saveSectionCollapsed"));
 }

@@ -2,8 +2,8 @@
 // or in a viewing cage also get the world map with a pin on the base. palcalc-app's `map`
 // module works out the places, and Rust owns the map's zoom and position, as it does for
 // the breeding tree.
-import { Button, Palette, ScrollView } from "std-widgets.slint";
-import { MutedText, Panel, Theme } from "widgets.slint";
+import { Palette, ScrollView } from "std-widgets.slint";
+import { MutedText, Panel, Theme, Button } from "widgets.slint";
 
 export struct PalPlaceItem {
     name: string,
@@ -216,13 +216,13 @@ component MapCanvas inherits Rectangle {
             }
             Button {
                 text: "−";
-                accessible-label: "Zoom out";
+                label: "Zoom out";
                 clicked => { Places.map-zoom(1 / 1.2); }
                 Tooltip { text: @markdown("Zoom out"); }
             }
             Button {
                 text: "+";
-                accessible-label: "Zoom in";
+                label: "Zoom in";
                 clicked => { Places.map-zoom(1.2); }
                 Tooltip { text: @markdown("Zoom in"); }
             }

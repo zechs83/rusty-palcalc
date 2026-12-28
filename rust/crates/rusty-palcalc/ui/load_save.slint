@@ -2,8 +2,8 @@
 // too (collapsed), since they change the time estimates and Palbox slot numbers. Rust
 // fills LoadSave (src/app.rs) from palcalc-app's load_save module; the dashboard
 // shows the same Game Settings through the same global.
-import { Button, CheckBox, LineEdit, ListView, ScrollView, ProgressIndicator, Palette } from "std-widgets.slint";
-import { Theme, MutedText, InvalidText, Card, ErrorBox, ExpanderHeader, SaveDropDown, SaveChoiceItem } from "widgets.slint";
+import { CheckBox, ListView, ScrollView, ProgressIndicator, Palette } from "std-widgets.slint";
+import { Theme, MutedText, InvalidText, Card, ErrorBox, ExpanderHeader, SaveDropDown, SaveChoiceItem, Button, LineEdit } from "widgets.slint";
 
 // The help text shown on hover.
 export global Help {
@@ -200,7 +200,7 @@ export component GameSettingsForm inherits Card {
                 LineEdit {
                     width: 120px;
                     text <=> LoadSave.breeding-seconds;
-                    accessible-label: "Breeding time (seconds)";
+                    label: "Breeding time (seconds)";
                     edited(text) => { LoadSave.game-text-edited(0, text); }
                 }
             }
@@ -209,7 +209,7 @@ export component GameSettingsForm inherits Card {
                 LineEdit {
                     width: 120px;
                     text <=> LoadSave.incubation-minutes;
-                    accessible-label: "Massive egg incubation time (minutes)";
+                    label: "Massive egg incubation time (minutes)";
                     edited(text) => { LoadSave.game-text-edited(1, text); }
                 }
             }
@@ -228,7 +228,7 @@ export component GameSettingsForm inherits Card {
                     LineEdit {
                         width: 56px;
                         text <=> LoadSave.palbox-width;
-                        accessible-label: "Palbox tab width";
+                        label: "Palbox tab width";
                         edited(text) => { LoadSave.game-text-edited(2, text); }
                     }
                     Text {
@@ -238,7 +238,7 @@ export component GameSettingsForm inherits Card {
                     LineEdit {
                         width: 56px;
                         text <=> LoadSave.palbox-height;
-                        accessible-label: "Palbox tab height";
+                        label: "Palbox tab height";
                         edited(text) => { LoadSave.game-text-edited(3, text); }
                     }
                 }
@@ -249,13 +249,13 @@ export component GameSettingsForm inherits Card {
             SettingLabel { text: "Breeding time (seconds)"; help: Help.breeding-time; }
             LineEdit {
                 text <=> LoadSave.breeding-seconds;
-                accessible-label: "Breeding time (seconds)";
+                label: "Breeding time (seconds)";
                 edited(text) => { LoadSave.game-text-edited(0, text); }
             }
             SettingLabel { text: "Massive egg incubation time (minutes)"; help: Help.massive-egg-incubation; }
             LineEdit {
                 text <=> LoadSave.incubation-minutes;
-                accessible-label: "Massive egg incubation time (minutes)";
+                label: "Massive egg incubation time (minutes)";
                 edited(text) => { LoadSave.game-text-edited(1, text); }
             }
             CheckBox {
@@ -271,7 +271,7 @@ export component GameSettingsForm inherits Card {
                 LineEdit {
                     width: 56px;
                     text <=> LoadSave.palbox-width;
-                    accessible-label: "Palbox tab width";
+                    label: "Palbox tab width";
                     edited(text) => { LoadSave.game-text-edited(2, text); }
                 }
                 Text {
@@ -281,7 +281,7 @@ export component GameSettingsForm inherits Card {
                 LineEdit {
                     width: 56px;
                     text <=> LoadSave.palbox-height;
-                    accessible-label: "Palbox tab height";
+                    label: "Palbox tab height";
                     edited(text) => { LoadSave.game-text-edited(3, text); }
                 }
             }
@@ -432,7 +432,7 @@ export component LoadSavePage inherits Rectangle {
                     text <=> LoadSave.search;
                     placeholder-text: "Filter by species, nickname, skill, gender, owner, or location";
                     enabled: LoadSave.can-filter;
-                    accessible-label: "Filter pals";
+                    label: "Filter pals";
                     edited(text) => { LoadSave.search-edited(text); }
                 }
                 MutedText { text: LoadSave.list-status; }

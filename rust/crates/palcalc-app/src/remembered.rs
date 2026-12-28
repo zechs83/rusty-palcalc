@@ -128,6 +128,8 @@ pub struct Remembered {
     /// "Group by type" in Search Passive Skills. Rusty PalCalc only.
     pub group_passives: bool,
     pub theme: ThemeChoice,
+    /// The dashboard's Save section is folded away. Rusty PalCalc only.
+    pub save_collapsed: bool,
     /// What the save box shows.
     pub save_path: String,
     /// The world folder loaded now; none until a save loads.
@@ -151,6 +153,7 @@ impl Remembered {
             start_on_dashboard: false,
             group_passives: false,
             theme: ThemeChoice::Dark,
+            save_collapsed: false,
             save_path: String::new(),
             world_folder: None,
             recent_saves: Vec::new(),
@@ -185,6 +188,7 @@ impl Remembered {
             self.group_passives = group;
         }
         self.theme = ThemeChoice::from_saved(s.theme.as_deref());
+        self.save_collapsed = s.save_collapsed.unwrap_or(false);
         if let Some(g) = &s.game_settings {
             let game = &mut self.game;
             if let Some(t) = &g.breeding_time_seconds {
@@ -452,6 +456,7 @@ impl Remembered {
             // Written only when on, as avoid_philanthropist above.
             group_passives: self.group_passives.then_some(true),
             theme: self.theme.saved().map(str::to_owned),
+            save_collapsed: self.save_collapsed.then_some(true),
         }
     }
 

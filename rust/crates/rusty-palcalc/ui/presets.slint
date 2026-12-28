@@ -3,8 +3,8 @@
 // editor (Save as Preset sits beside that button) and closes with Close, ×, Escape, or by
 // applying a preset. Rust fills it through the Target global (src/app.rs). The name and
 // confirm boxes open on top of it.
-import { Button, LineEdit, ScrollView, Palette } from "std-widgets.slint";
-import { Theme, MutedText, Panel, RankBadge } from "widgets.slint";
+import { ScrollView, Palette } from "std-widgets.slint";
+import { Theme, MutedText, Panel, RankBadge, Button, LineEdit } from "widgets.slint";
 import { Target, Dialog, PresetPassive } from "target.slint";
 
 // Up to four passives on one line, each with its rank icon.
@@ -53,7 +53,7 @@ export component PresetsOverlay inherits Panel {
         search := LineEdit {
             text: Target.preset-query;
             placeholder-text: "Preset or passive name";
-            accessible-label: "Search presets";
+            label: "Search presets";
             // The window is made each time it opens, so this focuses the new box.
             init => { self.focus(); }
             edited(value) => { Target.preset-searched(value); }

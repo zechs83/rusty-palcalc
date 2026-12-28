@@ -4,8 +4,8 @@
 // Pals and Gender Reversers boxes, so changing them here doesn't touch the Filters tab or
 // a search. Rust fills Tools (src/app.rs) from palcalc-app's breedable_tool and
 // combos_tool modules.
-import { Button, ComboBox, LineEdit, ScrollView, Palette } from "std-widgets.slint";
-import { Theme, MutedText, ColorButton, Panel, Check, SearchDropDown, DropItem, RankIcon } from "widgets.slint";
+import { ScrollView, Palette } from "std-widgets.slint";
+import { Theme, MutedText, ColorButton, Panel, Check, SearchDropDown, DropItem, RankIcon, Button, ComboBox, LineEdit } from "widgets.slint";
 import { TreeRowItem, ContainerItem, SourcePalsList } from "filters.slint";
 import { MenuRow } from "help_menu.slint";
 import { SolveHelp } from "solve.slint";
@@ -366,7 +366,7 @@ component SearchPals inherits HorizontalLayout {
         width: 280px;
         text: Tools.query;
         placeholder-text: "Pal name";
-        accessible-label: "Search Pals";
+        label: "Search Pals";
         edited(value) => { Tools.searched(value); }
     }
     // The Tools menu gives the keyboard back to its button as it closes, which is after
@@ -412,7 +412,7 @@ component ChooseChild inherits HorizontalLayout {
         width: 190px;
         model: Tools.sorts;
         current-index: Tools.sort;
-        accessible-label: "Sort";
+        label: "Sort";
         selected => { Tools.sort-picked(self.current-index); }
     }
     // (see SearchPals)

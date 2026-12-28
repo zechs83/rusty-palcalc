@@ -1,8 +1,8 @@
 // The Solve tab: number boxes, surgery, Run / Pause / Resume / Cancel, then the paths
 // and the breeding steps. Rust (src/app.rs) fills Solve from palcalc-app's solve module.
 // The Breeding Dashboard shows the same boxes through this global.
-import { Button, LineEdit, ScrollView, ProgressIndicator, Palette } from "std-widgets.slint";
-import { Theme, MutedText, InvalidText, Card, ErrorBox, NoticeBox, GlowBorder, ColorButton, ExpanderHeader, Check } from "widgets.slint";
+import { ScrollView, ProgressIndicator, Palette } from "std-widgets.slint";
+import { Theme, MutedText, InvalidText, Card, ErrorBox, NoticeBox, GlowBorder, ColorButton, ExpanderHeader, Check, Button, LineEdit } from "widgets.slint";
 
 export global SolveHelp {
     out property <string> steps: "The maximum number of breeding steps to reach the target pal.\n\n(This value should typically be smaller than \"Max Solver Steps\".)\n\nHigher values cause PalCalc to consider more options, and linearly affects computation time.";
@@ -126,7 +126,7 @@ component NumberBox inherits VerticalLayout {
     Text { text: root.label; }
     LineEdit {
         text <=> root.value;
-        accessible-label: root.label;
+        label: root.label;
         edited(text) => { Solve.box-edited(root.which, text); }
         Tooltip { text: @markdown("\{root.help}"); }
     }
@@ -260,7 +260,7 @@ export component SolvePage inherits Rectangle {
                                 Text { text: "Max Gold Cost"; }
                                 LineEdit {
                                     text <=> Solve.gold;
-                                    accessible-label: "Max Gold Cost";
+                                    label: "Max Gold Cost";
                                     edited(text) => { Solve.gold-edited(text); }
                                     Tooltip { text: @markdown("\{SolveHelp.gold}"); }
                                 }
@@ -270,7 +270,7 @@ export component SolvePage inherits Rectangle {
                         LineEdit {
                             text <=> Solve.surgery-query;
                             placeholder-text: "Search surgery passives";
-                            accessible-label: "Search surgery passives";
+                            label: "Search surgery passives";
                             edited(text) => { Solve.surgery-query-edited(text); }
                         }
                         HorizontalLayout {

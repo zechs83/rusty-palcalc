@@ -901,6 +901,8 @@ fn connect(ui: &MainWindow, inner: &Rc<Inner>) {
     on!(dashboard, on_queue_remove, |me, index| me
         .queue_remove(index));
     on!(dashboard, on_queue_clear, |me| me.queue_clear());
+    on!(dashboard, on_save_toggled, |me, open| me
+        .save_section_toggled(open));
     on!(dashboard, on_start_here_toggled, |me| me
         .start_here_toggled());
     on!(dashboard, on_tree_viewport, |me, width, height| me
@@ -2621,6 +2623,12 @@ impl Inner {
         self.push_dashboard();
     }
 
+    /// The dashboard's Save section was opened or folded away.
+    fn save_section_toggled(self: &Rc<Self>, open: bool) {
+        self.state.borrow_mut().remembered.save_collapsed = !open;
+        self.mark_settings();
+    }
+
     fn start_here_toggled(self: &Rc<Self>) {
         {
             let mut s = self.state.borrow_mut();
@@ -3935,6 +3943,7 @@ impl Inner {
         let d = ui.global::<Dashboard>();
         d.set_save_label(s.summary.save_panel_label.as_str().into());
         d.set_start_here(s.remembered.start_on_dashboard);
+        d.set_save_open(!s.remembered.save_collapsed);
         d.set_results_header(format_results_header(s.shown.rows.len()).into());
         drop(s);
         self.refresh_tree();

@@ -1,7 +1,7 @@
 // Rusty PalCalc's shared look: colors and the small pieces every screen uses. Colors
 // follow the original PalCalc dark theme, with light ones to match; the rest is Slint's
 // Fluent style.
-import { Palette, Button, LineEdit, ScrollView } from "std-widgets.slint";
+import { Palette, Button as StdButton, ComboBox as StdComboBox, LineEdit as StdLineEdit, ScrollView } from "std-widgets.slint";
 
 export global Theme {
     // The Help menu's choice, by its place there: dark, light, or as the desktop.
@@ -14,7 +14,7 @@ export global Theme {
     out property <bool> dark: Palette.background == #1c1c1c;
     out property <brush> muted: Palette.foreground.transparentize(0.35);
     out property <brush> card: root.dark ? #2b2b2b : #ffffff;
-    out property <brush> card-border: root.dark ? #ffffff14 : #0000001f;
+    out property <brush> card-border: root.dark ? #ffffff14 : #0000003d;
     out property <brush> invalid: root.dark ? #ff99a4 : #b3261e;
     out property <brush> error-background: root.dark ? #442726 : #fdecea;
     out property <brush> error-border: root.dark ? #ff99a4 : #d9807a;
@@ -52,6 +52,90 @@ export global Theme {
     out property <color> slate: #455a64;
     out property <color> slate-hover: #546e7a;
     out property <color> slate-pressed: #37474f;
+}
+
+// Fluent's light boxes and buttons are nearly white with only a faint edge, so in the light
+// theme these draw a clear one over it. Use them instead of the ones in std-widgets.
+// They wrap those instead of inheriting them because std widgets take no children, and
+// `Palette`'s colors can't be set.
+component LightEdge inherits Rectangle {
+    in property <bool> focused;
+    in property <bool> enabled: true;
+    width: 100%;
+    height: 100%;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: root.focused ? Palette.accent-background : Palette.border;
+    opacity: root.enabled ? 1 : 0.5;
+}
+
+// `label` is what a screen reader says.
+export component LineEdit inherits Rectangle {
+    in property <string> label;
+    in-out property <string> text <=> base.text;
+    in property <string> placeholder-text <=> base.placeholder-text;
+    in property <bool> enabled <=> base.enabled;
+    out property <bool> has-focus: base.has-focus;
+    callback edited <=> base.edited;
+    callback accepted <=> base.accepted;
+    callback key-pressed <=> base.key-pressed;
+    public function select-all() { base.select-all(); }
+
+    min-width: 160px;
+    min-height: 32px;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+    forward-focus: base;
+    base := StdLineEdit {
+        width: 100%;
+        height: 100%;
+        accessible-label: root.label;
+    }
+    if !Theme.dark: LightEdge {
+        focused: base.has-focus;
+        enabled: root.enabled;
+    }
+}
+
+export component ComboBox inherits Rectangle {
+    in property <string> label;
+    in property <[string]> model <=> base.model;
+    in-out property <int> current-index <=> base.current-index;
+    in property <bool> enabled <=> base.enabled;
+    callback selected <=> base.selected;
+
+    min-width: base.min-width;
+    min-height: base.min-height;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    forward-focus: base;
+    base := StdComboBox {
+        width: 100%;
+        height: 100%;
+        accessible-label: root.label;
+    }
+    if !Theme.dark: LightEdge { enabled: root.enabled; }
+}
+
+export component Button inherits Rectangle {
+    in property <string> text <=> base.text;
+    in property <string> label: root.text;
+    in property <bool> primary <=> base.primary;
+    in property <bool> enabled <=> base.enabled;
+    out property <bool> has-focus: base.has-focus;
+    callback clicked <=> base.clicked;
+
+    min-width: base.min-width;
+    min-height: base.min-height;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    forward-focus: base;
+    base := StdButton {
+        width: 100%;
+        height: 100%;
+        accessible-label: root.label;
+    }
+    if !Theme.dark && !root.primary: LightEdge { enabled: root.enabled; }
 }
 
 // Secondary text.
@@ -165,16 +249,20 @@ export component ColorButton inherits Rectangle {
 // itself while `expanded` is true.
 export component ExpanderHeader inherits Rectangle {
     in property <string> header;
+    in property <length> header-size: 14px;
+    // Smaller text beside the header, cut when it's too long; pointing at it shows it all.
+    in property <string> detail;
     in-out property <bool> expanded;
+    callback toggled;
 
     height: 36px;
     border-radius: 4px;
     background: head.has-hover ? Palette.control-background : transparent;
     accessible-role: button;
-    accessible-label: root.header;
+    accessible-label: root.detail == "" ? root.header : root.header + ", " + root.detail;
     accessible-expandable: true;
     accessible-expanded: root.expanded;
-    accessible-action-expand => { root.expanded = !root.expanded; }
+    accessible-action-expand => { head.clicked(); }
     HorizontalLayout {
         padding-left: 8px;
         spacing: 8px;
@@ -185,12 +273,24 @@ export component ExpanderHeader inherits Rectangle {
         }
         Text {
             text: root.header;
+            font-size: root.header-size;
             vertical-alignment: center;
             font-weight: 600;
         }
+        detail-text := Text {
+            text: root.detail;
+            font-size: 12px;
+            vertical-alignment: center;
+            font-weight: 600;
+            overflow: elide;
+        }
     }
     head := TouchArea {
-        clicked => { root.expanded = !root.expanded; }
+        clicked => {
+            root.expanded = !root.expanded;
+            root.toggled();
+        }
+        if detail-text.preferred-width > detail-text.width: Tooltip { text: @markdown("\{root.detail}"); }
     }
 }
 
@@ -508,7 +608,7 @@ export component SearchDropDown inherits Rectangle {
                 alignment: start;
                 search := LineEdit {
                     placeholder-text: "Type to search";
-                    accessible-label: root.accessible-name == "" ? "Type to search" : root.accessible-name + " search";
+                    label: root.accessible-name == "" ? "Type to search" : root.accessible-name + " search";
                     // The popup is created each time it opens, so this focuses the new field.
                     init => {
                         self.focus();
@@ -605,6 +705,8 @@ export component Check inherits Rectangle {
     // Shown as a tooltip when it isn't empty (Solve's cakes and surgery boxes).
     in property <string> help;
     callback clicked;
+    // Reached with Tab: only then does it need a frame to show where the keyboard is.
+    property <bool> by-keyboard;
 
     min-height: max(24px, layout.min-height);
     accessible-role: checkbox;
@@ -669,12 +771,18 @@ export component Check inherits Rectangle {
     area := TouchArea {
         mouse-cursor: pointer;
         clicked => {
+            root.by-keyboard = false;
             keys.focus();
             if (root.enabled) { root.clicked(); }
         }
     }
     keys := FocusScope {
         width: 0;
+        focus-gained(reason) => {
+            if reason != FocusReason.window-activation {
+                root.by-keyboard = reason == FocusReason.tab-navigation;
+            }
+        }
         key-pressed(event) => {
             if (event.text == " " || event.text == Key.Return) {
                 if (root.enabled) { root.clicked(); }
@@ -683,7 +791,12 @@ export component Check inherits Rectangle {
             return reject;
         }
     }
-    if keys.has-focus: Rectangle {
+    // Just around the box and its words, whatever space the page gives them.
+    if keys.has-focus && root.by-keyboard: Rectangle {
+        x: -4px;
+        y: (parent.height - self.height) / 2;
+        width: min(parent.width, layout.preferred-width) + 8px;
+        height: min(parent.height, layout.preferred-height + 6px);
         border-width: 1px;
         border-radius: 4px;
         border-color: Palette.foreground.transparentize(0.4);
@@ -812,7 +925,7 @@ export component Panel inherits Rectangle {
                     }
                     Button {
                         text: "×";
-                        accessible-label: "Close";
+                        label: "Close";
                         clicked => { root.close(); }
                     }
                 }

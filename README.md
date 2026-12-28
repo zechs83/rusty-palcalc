@@ -28,6 +28,15 @@ Rusty PalCalc reads your Palworld save, finds the fastest ways to breed the Pal 
   <img src="docs/screenshot-dashboard.png" alt="The Breeding Dashboard: search options, the breeding tree for a Penking with Legend and Artisan, and the ranked results">
 </p>
 
+<details>
+<summary><strong>The same screen in the light theme</strong></summary>
+
+<p align="center">
+  <img src="docs/screenshot-dashboard-light.png" alt="The Breeding Dashboard in the light theme">
+</p>
+
+</details>
+
 > [!NOTE]
 > **Xbox / Game Pass saves are experimental** and need version 0.1.0-beta.5 or later. If one doesn't open, use the original [tylercamp/palcalc](https://github.com/tylercamp/palcalc) on Windows, and please [tell us](https://github.com/zechs83/rusty-palcalc/issues).
 
@@ -50,9 +59,11 @@ Not everything in the original is here yet. PalCalc by Tyler Camp is still the s
 - **Breeds from what you own:** choose which guilds, players, and storage to use, and whether wild Pals, bred Pals, surgery, gender reversers, and Special Cakes are allowed.
 - **Targets passives, IVs, and attacks:** up to 4 required and 4 optional passives, minimum IVs, and attack skills, with ready-made passive presets.
 - **Ranks the plans** by time, with the steps, cakes, and gold each one costs.
-- **Draws the breeding tree**, with where to find each Pal and a circle to tick off each step as you go. Click a Pal's pin to see its slot, and its base on the world map.
+- **Draws the breeding tree**, with where to find each Pal and a circle to tick off each step as you go. Click a Pal's pin to see its slot, and its base on the world map, or a step's time to see how it was worked out.
 - **Two ways to work:** step-by-step tabs for a first search, and a Breeding Dashboard with everything on one screen.
-- **Portable:** everything it keeps stays in a `data` folder beside the program. Nothing is installed.
+- **Plans for several Pals:** keep a list of Target Pals, sort them into groups, and queue their searches one after another.
+- **Dark or light:** pick the theme in the Help menu, or let it follow your desktop.
+- **Portable:** everything it keeps stays in a `data` folder beside the program. Nothing is installed. **Help > Check for Updates** looks for a new version only when you click it, and asks before replacing anything.
 - **Find All Breedable:** in the Tools menu, see every Pal you can breed from the ones you own and how many steps each takes.
 - **Combos By Child:** also in the Tools menu, pick a Pal to see every pair of parents that breeds it and which of them you own.
 - **Extras:** export a save's Pals to a spreadsheet (CSV), export the save itself as a ZIP, search passives by name or description, and export a crash log for bug reports.
@@ -107,8 +118,8 @@ The dashboard and the stepped tabs share the same settings, so a change on one s
 
 The `data` folder beside the program keeps:
 
-- `settings.json`: Game Settings, search limits, Filters (per world), recent saves, and "Start here next time".
-- `targets.json`: the dashboard's Target Pals list.
+- `settings.json`: Game Settings, search limits, Filters (per world), recent saves, the theme, and "Start here next time".
+- `targets.json`: the dashboard's Target Pals list and its groups.
 - `presets.json`: passive presets. A new copy starts with eleven ready-made ones (Combat Pal, Worker Pal, Mount, and more), which you can change or delete.
 - `paths.json`: each Target Pal card's last breeding paths.
 - `log.txt`: a log of what happened. **Help > Export Crash Log** packs it, the files above, and your last two loaded saves into one ZIP to attach to a bug report.

@@ -49,6 +49,8 @@ pub struct PortableSettings {
     pub group_passives: Option<bool>,
     /// Colors chosen in the Help menu: `light` or `system`. Rusty PalCalc only.
     pub theme: Option<String>,
+    /// The dashboard's Save section is folded away. Rusty PalCalc only.
+    pub save_collapsed: Option<bool>,
 }
 
 impl Default for PortableSettings {
@@ -64,6 +66,7 @@ impl Default for PortableSettings {
             start_on_dashboard: None,
             group_passives: None,
             theme: None,
+            save_collapsed: None,
         }
     }
 }
@@ -711,7 +714,10 @@ impl PortableSettings {
             field(o, "groupPassivesByType", &mut s.group_passives, |v| {
                 opt_bool(v, "groupPassivesByType")
             })?;
-            field(o, "theme", &mut s.theme, |v| opt_string(v, "theme"))
+            field(o, "theme", &mut s.theme, |v| opt_string(v, "theme"))?;
+            field(o, "saveSectionCollapsed", &mut s.save_collapsed, |v| {
+                opt_bool(v, "saveSectionCollapsed")
+            })
         })
     }
 
@@ -817,6 +823,7 @@ impl PortableSettings {
         w.opt_bool("startOnDashboard", self.start_on_dashboard);
         w.opt_bool("groupPassivesByType", self.group_passives);
         w.opt_string("theme", self.theme.as_deref());
+        w.opt_bool("saveSectionCollapsed", self.save_collapsed);
         w.end_object();
         w.finish()
     }
