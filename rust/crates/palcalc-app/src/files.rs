@@ -16,11 +16,12 @@
 //! differs between .NET and Rust.
 //!
 //! The store also reads and writes `paths.json` (each card's last breeding paths,
-//! [`crate::saved_paths`]), which C# doesn't have. It uses the same `.bad.json` and
-//! `.tmp` rules.
+//! [`crate::saved_paths`]), which C# doesn't have, and `custom-pals.json` (Pals added by
+//! hand, [`crate::custom_pals`]). They use the same `.bad.json` and `.tmp` rules.
 
 use std::path::{Path, PathBuf};
 
+use crate::custom_pals::{CUSTOM_PALS_FILE, CustomPalsFile};
 use crate::json::{self, JsonError, Value, Writer};
 use crate::saved_paths::{PATHS_FILE, PathsFile};
 
@@ -1085,20 +1086,36 @@ impl Store {
     /// Each card's saved breeding paths. A file that can't be read is kept as
     /// `paths.bad.json` and the cards start without paths.
     pub fn load_paths(&mut self) -> PathsFile {
-        let Some(bytes) = self.read_bytes(PATHS_FILE) else {
-            return PathsFile::default();
-        };
-        match PathsFile::from_json(&bytes) {
-            Ok(file) => file,
-            Err(e) => {
-                self.set_aside(PATHS_FILE, &e);
-                PathsFile::default()
-            }
-        }
+        self.read_plain(PATHS_FILE, PathsFile::from_json)
     }
 
     pub fn save_paths(&mut self, paths: &PathsFile) {
         self.write(PATHS_FILE, &paths.to_json());
+    }
+
+    /// The Pals added by hand. A file that can't be read is kept as
+    /// `custom-pals.bad.json`.
+    pub fn load_custom_pals(&mut self) -> CustomPalsFile {
+        self.read_plain(CUSTOM_PALS_FILE, CustomPalsFile::from_json)
+    }
+
+    pub fn save_custom_pals(&mut self, pals: &CustomPalsFile) {
+        self.write(CUSTOM_PALS_FILE, &pals.to_json());
+    }
+
+    /// Reads a file that doesn't follow the C# app's JSON rules.
+    fn read_plain<T: Default>(
+        &mut self,
+        name: &str,
+        from_json: fn(&[u8]) -> Result<T, String>,
+    ) -> T {
+        let Some(bytes) = self.read_bytes(name) else {
+            return T::default();
+        };
+        from_json(&bytes).unwrap_or_else(|e| {
+            self.set_aside(name, &e);
+            T::default()
+        })
     }
 
     fn read<T>(

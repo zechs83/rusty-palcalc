@@ -194,6 +194,7 @@ fn paths_without_game_settings_load() {
     let paths = SavedPaths {
         world_folder: "/saves/w".into(),
         save_modified_ms: 0,
+        custom_pals: 0,
         selected: 0,
         outcome: String::new(),
         status: String::new(),
@@ -219,6 +220,7 @@ fn paths_read_back_the_same() {
         SavedPaths {
             world_folder: "/saves/w".into(),
             save_modified_ms: 1_700_000_000_123,
+            custom_pals: 0,
             selected: 1,
             outcome: "Found 2 paths.".into(),
             status: "Finished.".into(),
@@ -278,6 +280,7 @@ fn paths_from_other_game_data_are_dropped() {
         SavedPaths {
             world_folder: "/saves/w".into(),
             save_modified_ms: 0,
+            custom_pals: 0,
             selected: 0,
             outcome: String::new(),
             status: String::new(),

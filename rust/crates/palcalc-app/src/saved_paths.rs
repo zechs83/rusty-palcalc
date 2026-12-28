@@ -26,6 +26,9 @@ pub const FORMAT: u32 = 1;
 /// Added to the outcome when the save has changed since the search.
 pub const OLDER_SAVE_NOTE: &str = "These paths are from an earlier search; your save has changed since. Run again for current Pals.";
 
+/// The same for the Pals added by hand.
+pub const OLDER_CUSTOM_PALS_NOTE: &str = "These paths are from an earlier search; your custom Pals have changed since. Run again for current Pals.";
+
 /// One card's last finished search.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,6 +37,10 @@ pub struct SavedPaths {
     pub world_folder: String,
     /// When that save last changed, in milliseconds since 1970 (UTC).
     pub save_modified_ms: u64,
+    /// The world's custom Pals then ([`crate::custom_pals::fingerprint`]). Not written
+    /// when there were none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub custom_pals: u64,
     pub selected: i32,
     pub outcome: String,
     pub status: String,
@@ -46,6 +53,10 @@ pub struct SavedPaths {
     pub solution: Solution,
     /// The owned Pals the paths use; `solution`'s owned steps point into this list.
     pub pals: Vec<PalInstance>,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 /// The whole file: card id → that card's paths.

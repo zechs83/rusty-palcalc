@@ -1,6 +1,7 @@
 //! The Save Inspector: every container in the save, by guild, player, and base, with its
 //! Pals in their slots, and a search over all of them (C# `SearchViewModel`,
-//! `OwnerTreeViewModel`, and `SearchSettingsViewModel`). It only looks.
+//! `OwnerTreeViewModel`, and `SearchSettingsViewModel`). The save is only looked at; Pals
+//! people add by hand are in [`crate::custom_pals`].
 //!
 //! Differences from the original: "All Pals" lists every match in one place, a container
 //! whose owner isn't known is listed under "Other" instead of being left out, an empty IV
@@ -12,6 +13,7 @@ use std::collections::{HashMap, HashSet};
 use palcalc_data::{AttackIdx, AttackRef, GameData, Gender, PalIdx, PassiveIdx, PassiveRef};
 use palcalc_savegame::{LocationType, PalInstance, PlayerInstance, WorldContents};
 
+use crate::custom_pals;
 use crate::location::{Grids, format_tree_location};
 use crate::map::{PalPlace, map_coord_text};
 use crate::remembered::{eq_ignore_case, is_blank, ordinal_ignore_case};
@@ -132,7 +134,8 @@ pub fn known_attacks(db: &GameData, pal: &PalInstance) -> Vec<AttackRef> {
 }
 
 /// Every attack in the game data by name, once per name (the Target pickers only list the
-/// ones that can be inherited).
+/// ones that can be inherited). Of attacks that share a name, it's the one that can be
+/// inherited, so a custom Pal with it can pass it on.
 pub fn attack_options(db: &GameData) -> Vec<AttackOption> {
     let mut options: Vec<AttackOption> = db
         .attacks
@@ -148,7 +151,12 @@ pub fn attack_options(db: &GameData) -> Vec<AttackOption> {
                 .unwrap_or_default(),
         })
         .collect();
-    options.sort_by(|a, b| ordinal_ignore_case(&a.name, &b.name));
+    options.sort_by(|a, b| {
+        let cannot_inherit = |o: &AttackOption| !db.attack(o.skill).can_inherit;
+        ordinal_ignore_case(&a.name, &b.name)
+            .then_with(|| a.name.cmp(&b.name))
+            .then_with(|| cannot_inherit(a).cmp(&cannot_inherit(b)))
+    });
     options.dedup_by(|b, a| a.name == b.name);
     options
 }
@@ -215,10 +223,17 @@ pub struct Inspector {
     nodes: Vec<Node>,
 }
 
+/// The key of a custom container's line.
+pub fn custom_key(name: &str) -> String {
+    format!("custom:{name}")
+}
+
 impl Inspector {
-    pub fn new(world: &WorldContents) -> Inspector {
+    /// `custom` are the containers people made, whose usable Pals are in the world's list.
+    pub fn new(world: &WorldContents, custom: &[custom_pals::Container]) -> Inspector {
         let mut builder = Builder::new(world);
-        let nodes = builder.nodes();
+        let mut nodes = builder.nodes();
+        nodes.extend(builder.custom(custom));
         Inspector {
             containers: builder.containers,
             nodes,
@@ -312,6 +327,10 @@ impl<'a> Builder<'a> {
         let mut containers: Vec<Container> = Vec::new();
         let mut places = HashMap::new();
         for (i, pal) in world.pals.iter().enumerate() {
+            // (its container's name could be the ID of one in the save)
+            if pal.location.location_type == LocationType::Custom {
+                continue;
+            }
             let id = pal.location.container_id.as_str();
             let at = *places.entry(id).or_insert_with(|| {
                 containers.push(Container {
@@ -388,6 +407,28 @@ impl<'a> Builder<'a> {
         nodes
     }
 
+    /// The containers people made, empty ones too.
+    fn custom(&mut self, custom: &[custom_pals::Container]) -> Option<Node> {
+        let mut children = Vec::new();
+        for container in custom {
+            let pals = (self.world.pals.iter().enumerate()).filter(|(_, pal)| {
+                pal.location.location_type == LocationType::Custom
+                    && pal.location.container_id == container.name
+            });
+            children.push(Node {
+                key: custom_key(&container.name),
+                label: container.name.clone(),
+                kind: NodeKind::Container(self.containers.len()),
+            });
+            self.containers.push(Container {
+                id: container.name.clone(),
+                location_type: LocationType::Custom,
+                pals: pals.map(|(i, _)| i).collect(),
+            });
+        }
+        group("custom".into(), "Custom Containers".into(), children)
+    }
+
     fn player(&mut self, player: &PlayerInstance) -> Option<Node> {
         let children = [
             (&player.party_container_id, LocationType::PlayerParty),
@@ -452,6 +493,7 @@ fn type_label(kind: LocationType) -> &'static str {
         LocationType::Palbox => "Palbox",
         LocationType::Base => "Assigned to Base",
         LocationType::ViewingCage => "Viewing Cage",
+        // (these are listed by name; see `Builder::custom`)
         LocationType::Custom => "Custom Container",
         LocationType::DimensionalPalStorage => "Dimensional Pal Storage",
         LocationType::GlobalPalStorage => "Global Palbox",
@@ -714,7 +756,7 @@ mod tests {
     fn containers_are_listed_under_their_owner() {
         let db = GameData::embedded();
         let world = world(db);
-        let inspector = Inspector::new(&world);
+        let inspector = Inspector::new(&world, &[]);
         let every = vec![true; world.pals.len()];
         let rows = inspector.rows(&every, false, &HashSet::new());
         assert_eq!(
@@ -757,7 +799,7 @@ mod tests {
         let db = GameData::embedded();
         let mut world = world(db);
         let grids = Grids::default();
-        let inspector = Inspector::new(&world);
+        let inspector = Inspector::new(&world, &[]);
         let every = vec![true; world.pals.len()];
         let palbox = inspector.container("container:A-box").unwrap();
         let shown = tabs(palbox, &world, &grids, &every, false);
@@ -785,7 +827,7 @@ mod tests {
                 index: slot,
             };
         }
-        let inspector = Inspector::new(&world);
+        let inspector = Inspector::new(&world, &[]);
         let palbox = inspector.container("container:A-box").unwrap();
         let shown = tabs(palbox, &world, &grids, &every, false);
         assert_eq!(shown.len(), 1);

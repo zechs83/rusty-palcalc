@@ -33,7 +33,8 @@
 //! - Export Save CSV ([`csv_export`], `tests/csv_export_parity.rs`) and Export Save
 //!   ([`save_export`]);
 //! - the Tools menu's Find All Breedable ([`breedable_tool`]) and Combos By Child
-//!   ([`combos_tool`], `tests/combos_parity.rs`), and its Save Inspector ([`inspector`]).
+//!   ([`combos_tool`], `tests/combos_parity.rs`), and its Save Inspector ([`inspector`])
+//!   with the Pals people add there ([`custom_pals`]).
 
 pub mod about;
 pub mod breedable_tool;
@@ -41,6 +42,7 @@ pub mod builtin_presets;
 pub mod combos_tool;
 pub mod crash_log;
 pub mod csv_export;
+pub mod custom_pals;
 pub mod dashboard;
 pub mod dotnet_path;
 pub mod english;

@@ -296,7 +296,7 @@ pub const CONTAINERS: [(&str, &str); 8] = [
     ),
     (
         "Custom containers",
-        "Pals kept outside the save. This window has none yet.",
+        "Pals you added yourself in the Save Inspector.",
     ),
     ("Expedition", "Pals currently away on an expedition."),
 ];

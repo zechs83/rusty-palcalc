@@ -6,20 +6,27 @@ use std::rc::Rc;
 use palcalc_app::inspector::{self, ALL_PALS, Details, GENDERS, SKILL_BOXES, Search};
 use palcalc_app::search::grids;
 use palcalc_app::target::AttackOption;
-use palcalc_data::Gender;
+use palcalc_data::{GameData, Gender};
+use palcalc_savegame::{LocationType, WorldContents};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
-use super::{Inner, species_rows, update_model};
+use super::{Inner, custom_pals, species_rows, update_model};
 use crate::portraits::portrait;
 use crate::{
     DropItem, Inspector, InspectorDetails, InspectorPal, InspectorPassive, InspectorRow,
     MainWindow, SlotItem, SlotTab,
 };
 
+/// The editor's first picker, after the search's: see `inspector_picked`.
+const EDITOR_PICKERS: usize = 1 + 2 * SKILL_BOXES;
+
+/// Slots across in a custom container.
+const CUSTOM_COLUMNS: i32 = 8;
+
 /// The lists the window shows, kept so a change redraws only what's different.
 pub(super) struct Models {
-    /// Every attack, for the search and its pickers.
-    attacks: Vec<AttackOption>,
+    /// Every attack, for the pickers.
+    pub(super) attacks: Vec<AttackOption>,
     rows: Rc<VecModel<InspectorRow>>,
     chosen: Rc<VecModel<SharedString>>,
     picker: Rc<VecModel<DropItem>>,
@@ -28,7 +35,7 @@ pub(super) struct Models {
 }
 
 impl Models {
-    pub(super) fn new(db: &palcalc_data::GameData) -> Models {
+    pub(super) fn new(db: &GameData) -> Models {
         Models {
             attacks: inspector::attack_options(db),
             rows: Rc::default(),
@@ -57,12 +64,16 @@ pub(super) struct Window {
     matches: Vec<bool>,
     folded: HashSet<String>,
     /// The chosen line's key.
-    shown: String,
-    /// The Pal whose details are shown.
-    selected: Option<usize>,
+    pub(super) shown: String,
+    /// The save's Pal whose details are shown, by its place in the world's list.
+    pub(super) selected: Option<usize>,
+    /// The custom Pal in the editor, which takes the details' place.
+    pub(super) editing: Option<custom_pals::Editing>,
+    /// Custom Pals changed since the window opened, so what's behind it is out of date.
+    pub(super) pals_changed: bool,
     /// Bumped to scroll back to the top.
     view_run: i32,
-    /// The open picker, or -1, and what's typed in it.
+    /// The open picker, or -1 (from [`EDITOR_PICKERS`] the editor's), and what's typed in it.
     open_picker: i32,
     picker_query: String,
 }
@@ -76,12 +87,14 @@ impl Inner {
                 return;
             };
             s.inspector = Some(Window {
-                contents: inspector::Inspector::new(&world.contents),
+                contents: inspector::Inspector::new(&world.contents, custom_pals::containers(&s)),
                 search: Search::default(),
                 matches: vec![true; world.contents.pals.len()],
                 folded: HashSet::new(),
                 shown: ALL_PALS.into(),
                 selected: None,
+                editing: None,
+                pals_changed: false,
                 view_run: 0,
                 open_picker: -1,
                 picker_query: String::new(),
@@ -92,11 +105,16 @@ impl Inner {
     }
 
     pub(super) fn close_inspector(&self) {
-        self.state.borrow_mut().inspector = None;
+        let window = self.state.borrow_mut().inspector.take();
         let models = &self.inspector;
         models.pals.set_vec(Vec::new());
         models.tabs.set_vec(Vec::new());
         self.push_inspector();
+        if window.is_some_and(|w| w.pals_changed) {
+            self.push_filters();
+            self.push_target();
+            self.push();
+        }
     }
 
     /// Changes the window, if it's open.
@@ -116,9 +134,7 @@ impl Inner {
             };
             change(&mut window.search);
             window.view_run += 1;
-            window.matches = (world.contents.pals.iter())
-                .map(|pal| window.search.matches(self.db, pal))
-                .collect();
+            window.look(self.db, &world.contents);
             // Its details close when it's no longer a match, as in the original.
             window.selected = window.selected.filter(|&pal| window.matches[pal]);
         }
@@ -137,9 +153,7 @@ impl Inner {
                     window.folded.insert(row.key.clone());
                 }
             } else if window.shown != row.key {
-                window.shown.clone_from(&row.key);
-                window.view_run += 1;
-                window.selected = None;
+                window.show(row.key.clone());
             }
         });
         self.push_inspector();
@@ -160,12 +174,15 @@ impl Inner {
     }
 
     /// A choice in a picker, or `None` to clear it: the Pal (0), then the passives, then
-    /// the attacks.
-    pub(super) fn inspector_picked(&self, which: i32, index: Option<i32>) {
+    /// the attacks. Then the editor's, in the same order.
+    pub(super) fn inspector_picked(self: &Rc<Self>, which: i32, index: Option<i32>) {
         let index = index.and_then(|i| usize::try_from(i).ok());
         let Ok(which) = usize::try_from(which) else {
             return;
         };
+        if let Some(which) = which.checked_sub(EDITOR_PICKERS) {
+            return self.custom_picked(which, index);
+        }
         self.inspector_search(|search| match which {
             0 => search.pal = index.and_then(|i| Some(self.catalogs.species.get(i)?.pal)),
             1..=SKILL_BOXES => {
@@ -202,15 +219,34 @@ impl Inner {
         self.push_inspector_boxes();
     }
 
-    /// Shows a Pal's details, or closes them on a second click.
+    /// Shows a Pal's details, or closes them on a second click. A custom one opens in the
+    /// editor.
     pub(super) fn inspector_pal_clicked(&self, pal: i32) {
-        self.inspect(|window| {
-            let pal = usize::try_from(pal)
-                .ok()
-                .filter(|&pal| pal < window.matches.len());
-            window.selected = pal.filter(|_| window.selected != pal);
-        });
-        self.push_inspector_details();
+        let custom = {
+            let mut s = self.state.borrow_mut();
+            let s = &mut *s;
+            let (Some(window), Some(world)) = (&mut s.inspector, &s.world) else {
+                return;
+            };
+            let pal = usize::try_from(pal).ok();
+            let found = pal.and_then(|pal| world.contents.pals.get(pal));
+            let custom = found
+                .map(|found| &found.location)
+                .filter(|at| at.location_type == LocationType::Custom)
+                .map(|at| (at.container_id.clone(), at.index as usize));
+            if custom.is_none() {
+                window.editing = None;
+                window.selected = pal.filter(|_| found.is_some() && window.selected != pal);
+            }
+            custom
+        };
+        match custom {
+            Some((container, pal)) => self.edit_custom(&container, pal),
+            None => {
+                self.push_editor();
+                self.push_inspector_details();
+            }
+        }
     }
 
     pub(super) fn inspector_show_place(self: &Rc<Self>) {
@@ -233,7 +269,7 @@ impl Inner {
         g.set_iv_defense(SharedString::new());
     }
 
-    fn push_inspector(&self) {
+    pub(super) fn push_inspector(&self) {
         let ui = self.ui();
         let g = ui.global::<Inspector>();
         let models = &self.inspector;
@@ -266,6 +302,7 @@ impl Inner {
             chosen.extend(
                 (search.attacks.iter()).map(|a| name(a.map(|a| self.db.attack(a).name.as_str()))),
             );
+            chosen.extend(custom_pals::editor_names(self.db, &s));
             update_model(&models.chosen, chosen);
             let gender = GENDERS.iter().position(|g| g.1 == search.gender);
             g.set_gender(gender.unwrap_or_default() as i32);
@@ -277,7 +314,10 @@ impl Inner {
             g.set_status(
                 match count {
                     _ if bad_iv => "IVs go from 0 to 100.".to_owned(),
-                    _ if !searching => format!("{} Pals in this save", world.pals.len()),
+                    _ if !searching => match world.pals.len() - s.save_pals {
+                        0 => format!("{} Pals in this save", s.save_pals),
+                        n => format!("{} Pals in this save, and {n} custom", s.save_pals),
+                    },
                     0 => "No matches found".to_owned(),
                     1 => "1 Pal matches".to_owned(),
                     n => format!("{n} Pals match"),
@@ -316,12 +356,14 @@ impl Inner {
             } else {
                 Vec::new()
             };
+            let custom = custom_pals::shown_container(&s);
+            g.set_custom(custom.is_some());
             let container = window.contents.container(&window.shown);
-            let tabs = container.map_or_else(Vec::new, |container| {
+            let mut tabs = container.map_or_else(Vec::new, |container| {
                 inspector::tabs(container, world, &grids, &window.matches, searching)
             });
             g.set_message(
-                if (all && pals.is_empty()) || (!all && tabs.is_empty()) {
+                if (all && pals.is_empty()) || (!all && custom.is_none() && tabs.is_empty()) {
                     if searching {
                         "No matches found"
                     } else {
@@ -336,18 +378,46 @@ impl Inner {
             let slot = |pal: &Option<usize>| match *pal {
                 None => SlotItem {
                     pal: -1,
+                    custom: -1,
                     ..SlotItem::default()
                 },
                 Some(i) => SlotItem {
                     pal: i as i32,
+                    custom: -1,
                     name: inspector::pal_title(self.db, &world.pals[i]).into(),
                     picture: picture(i),
                     faded: !window.matches[i],
                     expedition: world.pals[i].is_on_expedition,
+                    ..SlotItem::default()
                 },
             };
+            if let Some(custom) = custom {
+                // Each Pal in it, usable or not. The + slot comes after them.
+                let place = |i: usize| {
+                    let found = container?.pals.iter();
+                    found
+                        .copied()
+                        .find(|&pal| world.pals[pal].location.index == i as i32)
+                };
+                tabs = vec![inspector::Tab {
+                    title: String::new(),
+                    columns: CUSTOM_COLUMNS,
+                    slots: (0..custom.pals.len()).map(place).collect(),
+                }];
+            }
             let tabs = tabs.iter().enumerate().map(|(i, tab)| {
-                let slots: Vec<SlotItem> = tab.slots.iter().map(slot).collect();
+                let mut slots: Vec<SlotItem> = tab.slots.iter().map(slot).collect();
+                if custom.is_some() {
+                    for (i, slot) in slots.iter_mut().enumerate() {
+                        slot.custom = i as i32;
+                    }
+                    slots.push(SlotItem {
+                        pal: -1,
+                        custom: -1,
+                        add: true,
+                        ..SlotItem::default()
+                    });
+                }
                 // Changed in place, so typing in a box doesn't draw every slot again.
                 let shown = models.tabs.row_data(i).map(|shown| shown.slots);
                 let model = shown
@@ -370,6 +440,7 @@ impl Inner {
             update_model(&models.tabs, tabs);
         }
         self.push_inspector_picker();
+        self.push_editor();
         self.push_inspector_details();
         g.set_visible(true);
     }
@@ -393,6 +464,9 @@ impl Inner {
                 .filter(|(_, o)| o.matches(query))
                 .map(|(i, o)| item(i, &o.name, ""))
                 .collect(),
+            Ok(which @ EDITOR_PICKERS..) => {
+                self.custom_picker_rows(&s, which - EDITOR_PICKERS, query)
+            }
             Ok(_) => (self.inspector.attacks.iter().enumerate())
                 .filter(|(_, o)| o.matches(query))
                 .map(|(i, o)| item(i, &o.name, &o.element))
@@ -418,11 +492,46 @@ impl Inner {
                 &world.pals[pal],
             )));
         }
-        g.set_selected(shown.map_or(-1, |(pal, _)| pal as i32));
+        g.set_details_open(shown.is_some());
+        // The list also marks the custom Pal in the editor.
+        let editing = s.inspector.as_ref().and_then(|w| w.editing.as_ref());
+        let edited = editing.zip(s.world.as_ref()).and_then(|(editing, world)| {
+            (world.contents.pals[s.save_pals..].iter())
+                .position(|pal| editing.is(pal))
+                .map(|i| s.save_pals + i)
+        });
+        let marked = shown.map(|(pal, _)| pal).or(edited);
+        g.set_selected(marked.map_or(-1, |pal| pal as i32));
     }
 }
 
 impl Window {
+    /// Shows a line's container from the top.
+    pub(super) fn show(&mut self, key: String) {
+        self.shown = key;
+        self.view_run += 1;
+        self.selected = None;
+        self.editing = None;
+    }
+
+    /// Finds the Pals that match.
+    fn look(&mut self, db: &GameData, world: &WorldContents) {
+        self.matches = (world.pals.iter())
+            .map(|pal| self.search.matches(db, pal))
+            .collect();
+    }
+
+    /// After custom Pals changed. The search stays.
+    pub(super) fn refresh(
+        &mut self,
+        db: &GameData,
+        world: &WorldContents,
+        custom: &[palcalc_app::custom_pals::Container],
+    ) {
+        self.contents = inspector::Inspector::new(world, custom);
+        self.look(db, world);
+    }
+
     fn rows(&self) -> Vec<inspector::Row> {
         self.contents
             .rows(&self.matches, !self.search.is_empty(), &self.folded)
