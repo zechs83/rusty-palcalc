@@ -1,8 +1,8 @@
 // Rusty PalCalc's window: the tab bar with its Next button, the tabs, and the "Something
 // went wrong" box. Filters, Target, Solve, and Breeding Dashboard only show once a
 // save has loaded. Rust (src/app.rs) fills the globals and answers the callbacks.
-import { Button, LineEdit, Palette } from "std-widgets.slint";
-import { ModalFocus, Theme, MutedText, InvalidText, ColorButton, Card } from "widgets.slint";
+import { Palette } from "std-widgets.slint";
+import { ModalFocus, Theme, MutedText, InvalidText, ColorButton, Card, Button, LineEdit } from "widgets.slint";
 import { LoadSave, LoadSavePage, Help } from "load_save.slint";
 import { Filters, FiltersPage } from "filters.slint";
 import { Target, TargetPage, Dialog } from "target.slint";
@@ -85,9 +85,9 @@ export component MainWindow inherits Window {
     in property <image> app-icon;
     title: "Rusty PalCalc";
     icon: root.app-icon;
-    // Wide enough for the dashboard results table, including Input Locations,
-    // with a little room left around the panes. The window stays resizable.
-    preferred-width: 1840px;
+    // Wide enough for the dashboard's results table and its solver boxes in one row,
+    // with room to spare for wider fonts, yet within a 1920 pixel screen. The window stays resizable.
+    preferred-width: 1880px;
     preferred-height: 900px;
     min-width: 900px;
     min-height: 600px;
@@ -228,7 +228,7 @@ export component MainWindow inherits Window {
                         Text { text: "Name"; }
                         LineEdit {
                             text: Dialog.name-text;
-                            accessible-label: "Name";
+                            label: "Name";
                             // Typing replaces the old name when renaming.
                             init => {
                                 self.focus();

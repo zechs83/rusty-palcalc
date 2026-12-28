@@ -104,7 +104,7 @@ fn screenshots(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     // A leftover data folder would restore Target Pals from the last screenshot run.
     let _ = std::fs::remove_dir_all(folder.join("data"));
     // The default window, so the dashboard shot shows every results column.
-    let screen = headless::install(1840, 900);
+    let screen = headless::install(1880, 900);
     let app = App::new(Options {
         data_folder: folder.join("data"),
         home: palcalc_app::saves::home_folder(),

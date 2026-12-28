@@ -2,8 +2,8 @@
 // bred parents a search may use. Rust fills Filters (src/app.rs) from palcalc-app's
 // filters module; the Breeding Dashboard shows the same boxes through the same
 // global.
-import { Button, LineEdit, ListView, ScrollView, Palette } from "std-widgets.slint";
-import { Theme, MutedText, Card, Check } from "widgets.slint";
+import { ListView, ScrollView, Palette } from "std-widgets.slint";
+import { Theme, MutedText, Card, Check, Button, LineEdit } from "widgets.slint";
 
 // One line of the guild and player tree: a guild (player = -1) or one of its players.
 export struct TreeRowItem {
@@ -88,7 +88,7 @@ export component PalChecklist inherits Card {
                     max-height: root.fill-height ? 28px : 1000px;
                     placeholder-text: root.wild ? "Search wild pals" : "Search bred pals";
                     text <=> root.query;
-                    accessible-label: root.wild ? "Search wild pals" : "Search bred pals";
+                    label: root.wild ? "Search wild pals" : "Search bred pals";
                     edited(text) => { Filters.query-edited(root.wild, text); }
                 }
                 HorizontalLayout {

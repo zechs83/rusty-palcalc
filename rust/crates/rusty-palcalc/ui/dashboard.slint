@@ -3,8 +3,8 @@
 // tree (or the empty card). An open allow list covers that tree area. Right is the
 // shared Target editor, Source Pals, and the results table. Every box binds the same
 // globals the stepped tabs use.
-import { Button, LineEdit, ListView, ScrollView, ProgressIndicator, Palette } from "std-widgets.slint";
-import { Theme, MutedText, InvalidText, Card, ErrorBox, NoticeBox, GlowBorder, ColorButton, ExpanderHeader, Check, RankIcon, SpecialPassiveBackground } from "widgets.slint";
+import { ListView, ScrollView, ProgressIndicator, Palette } from "std-widgets.slint";
+import { Theme, MutedText, InvalidText, Card, ErrorBox, NoticeBox, GlowBorder, ColorButton, ExpanderHeader, Check, RankIcon, SpecialPassiveBackground, Button, LineEdit } from "widgets.slint";
 import { LoadSave, GameSettingsForm, ExportSaveButton, ExportCsvButton, ExportNote } from "load_save.slint";
 import { Filters, SourcePalsPanel, PalChecklist } from "filters.slint";
 import { Target, TargetEditorForm } from "target.slint";
@@ -101,6 +101,8 @@ export struct TreeCardItem {
 export global Dashboard {
     in property <string> save-label;
     in property <[TargetCardItem]> cards;
+    // The Save section is open. Rust keeps it for next time.
+    in-out property <bool> save-open: true;
     in property <bool> start-here;
     in-out property <bool> source-open: false;
     // Which "Allowed …" list covers the tree: 0 none, 1 surgery passives, 2 bred Pals,
@@ -163,6 +165,7 @@ export global Dashboard {
     callback new-target();
     callback select-card(index: int);
     callback delete-card(index: int);
+    callback save-toggled(open: bool);
     callback start-here-toggled();
     callback tree-viewport(width: float, height: float);
     callback tree-wheel(delta: float, x: float, y: float);
@@ -228,20 +231,20 @@ component QueueList inherits VerticalLayout {
                 text: "↑";
                 min-width: 28px;
                 enabled: i > 0;
-                accessible-label: "Search " + species + " sooner";
+                label: "Search " + species + " sooner";
                 clicked => { Dashboard.queue-move(i, -1); }
             }
             Button {
                 text: "↓";
                 min-width: 28px;
                 enabled: i < Dashboard.queue.length - 1;
-                accessible-label: "Search " + species + " later";
+                label: "Search " + species + " later";
                 clicked => { Dashboard.queue-move(i, 1); }
             }
             Button {
                 text: "×";
                 min-width: 28px;
-                accessible-label: "Remove " + species + " from the queue";
+                label: "Remove " + species + " from the queue";
                 clicked => { Dashboard.queue-remove(i); }
             }
         }
@@ -253,7 +256,7 @@ component CompactBox inherits HorizontalLayout {
     in property <string> help;
     in-out property <string> value;
     in property <int> which;
-    spacing: 8px;
+    spacing: 6px;
     // The label keeps its full width so the group hugs the words, like the C# toolbar.
     Text {
         text: root.label;
@@ -263,12 +266,12 @@ component CompactBox inherits HorizontalLayout {
         wrap: no-wrap;
     }
     LineEdit {
-        width: 48px;
+        width: 44px;
         // Cards in the solver row share the tallest card's height. A fixed box
         // height keeps Max Breeding Steps and Max Wild Pals from stretching.
         height: 28px;
         text <=> root.value;
-        accessible-label: root.label;
+        label: root.label;
         edited(text) => { Solve.box-edited(root.which, text); }
         Tooltip { text: @markdown("\{root.help}"); }
     }
@@ -288,7 +291,7 @@ component CompactCheck inherits HorizontalLayout {
     in property <bool> on;
     callback clicked;
     height: 28px;
-    spacing: 8px;
+    spacing: 6px;
     SolverLabel { text: root.label; }
     VerticalLayout {
         alignment: center;
@@ -780,7 +783,7 @@ component MoreButton inherits Rectangle {
         width: 100%;
         height: 100%;
         text: "⋮";
-        accessible-label: root.label;
+        label: root.label;
         clicked => { menu.show(); }
     }
     menu := PopupWindow {
@@ -848,17 +851,21 @@ component TargetCard inherits Rectangle {
         }
     }
     box := HorizontalLayout {
-        padding: 6px;
-        spacing: 8px;
+        padding-left: 6px;
+        padding-right: 6px;
+        padding-top: 7px;
+        padding-bottom: 7px;
+        spacing: 6px;
         Rectangle {
-            width: 40px;
-            height: 40px;
-            border-radius: 20px;
+            width: 36px;
+            height: 36px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 18px;
             background: Theme.portrait;
             clip: true;
             if card.has-portrait: Image {
-                width: 40px;
-                height: 40px;
+                width: 100%;
+                height: 100%;
                 source: card.portrait;
                 image-fit: cover;
             }
@@ -893,10 +900,10 @@ component TargetCard inherits Rectangle {
         // (one above the other, so names keep their room)
         VerticalLayout {
             alignment: center;
-            spacing: 2px;
+            spacing: 4px;
             MoreButton {
                 width: 28px;
-                height: 22px;
+                height: 24px;
                 label: "Move " + root.card.species + " to a group";
                 // A label and rows of 34px. With many groups it scrolls.
                 menu-height: 34px + (Dashboard.groups.length + (root.card.group != -1 ? 2 : 1)) * 34px;
@@ -925,9 +932,9 @@ component TargetCard inherits Rectangle {
             }
             Button {
                 width: 28px;
-                height: 22px;
+                height: 24px;
                 text: "×";
-                accessible-label: "Delete Target Pal";
+                label: "Delete Target Pal";
                 clicked => { Dashboard.delete-card(root.card.index); }
                 Tooltip { text: @markdown("Remove this Target Pal"); }
             }
@@ -951,6 +958,7 @@ component GroupHeading inherits Rectangle {
     accessible-action-expand => { Dashboard.toggle-group(root.card.group); }
     area := TouchArea {
         clicked => { if root.card.group >= 0 { Dashboard.toggle-group(root.card.group); } }
+        if name.preferred-width > name.width: Tooltip { text: @markdown("\{root.card.species}"); }
     }
     HorizontalLayout {
         padding-left: 6px;
@@ -960,29 +968,43 @@ component GroupHeading inherits Rectangle {
             text: root.card.collapsed ? "▸" : "▾";
             vertical-alignment: center;
         }
-        Text {
-            text: root.card.species + " (" + root.card.count + ")";
+        // Small, so longer names fit without a wider pane. The count stays when a name is cut.
+        name := Text {
+            text: root.card.species;
+            font-size: 12px;
             color: root.card.group >= 0 ? Palette.foreground : Theme.muted;
             font-weight: 600;
             vertical-alignment: center;
-            horizontal-stretch: 1;
             overflow: elide;
+        }
+        Text {
+            text: "(" + root.card.count + ")";
+            font-size: 12px;
+            color: Theme.muted;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
         }
         if root.card.group >= 0: VerticalLayout {
             alignment: center;
-            Button {
+            // Its own small text: a normal button would take the room of the name.
+            queue := Button {
+                width: 44px;
                 height: 24px;
-                text: "Queue";
-                accessible-label: "Queue " + root.card.species;
+                label: "Queue " + root.card.species;
                 enabled: Dashboard.can-queue-all && root.card.count > 0;
                 clicked => { Dashboard.queue-group(root.card.group); }
+                Text {
+                    text: "Queue";
+                    font-size: 11px;
+                    opacity: queue.enabled ? 1 : 0.4;
+                }
                 Tooltip { text: @markdown("Search for every Target Pal in this group, one after another, with the settings as they are now."); }
             }
         }
         if root.card.group >= 0: VerticalLayout {
             alignment: center;
             MoreButton {
-                width: 28px;
+                width: 26px;
                 height: 24px;
                 label: "Change " + root.card.species;
                 menu-height: 78px;
@@ -1008,457 +1030,480 @@ export component DashboardPage inherits Rectangle {
     out property <float> canvas-width: tree-canvas.width / 1px;
     out property <float> canvas-height: tree-canvas.height / 1px;
 
-    HorizontalLayout {
-        padding: 4px;
-        spacing: 6px;
+    property <length> left-width: 230px;
+    property <length> right-width: 460px;
+    property <length> tree-min-width: 530px;
 
-        Pane {
-            // The narrowest that still shows every Pal's name on its Target Pal card.
-            width: 230px;
-            clip: true;
-            VerticalLayout {
-                padding: 8px;
-                spacing: 8px;
-                Text { text: "Save"; font-size: 15px; font-weight: 600; }
-                Text {
-                    text: Dashboard.save-label;
-                    font-weight: 600;
-                    overflow: elide;
-                    accessible-label: "Loaded save";
-                }
-                // (side by side they're wider than this pane)
+    // Too narrow for the panes and their spacing, the page scrolls sideways.
+    page := ScrollView {
+        content-width: max(self.visible-width, root.left-width + root.tree-min-width + root.right-width + 20px);
+        content-height: self.visible-height;
+        HorizontalLayout {
+            width: page.content-width;
+            height: page.content-height;
+            padding: 4px;
+            spacing: 6px;
+
+            Pane {
+                // The narrowest that still shows every Pal's name on its Target Pal card.
+                width: root.left-width;
+                clip: true;
                 VerticalLayout {
-                    spacing: 6px;
-                    ExportSaveButton { }
-                    ExportCsvButton { }
-                }
-                if LoadSave.export-note != "": ExportNote { }
-                if LoadSave.missing-files != "": InvalidText {
-                    text: "Some player files are missing, so their Dimensional Pal Storage can't be read. See the Load save tab.";
-                    wrap: word-wrap;
-                }
-                ExpanderHeader {
-                    header: "Game Settings";
-                    expanded <=> LoadSave.game-expanded;
-                }
-                if LoadSave.game-expanded: GameSettingsForm { narrow: true; }
-                HorizontalLayout {
-                    Text {
-                        text: "Target Pals";
-                        font-size: 15px;
-                        font-weight: 600;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
+                    padding: 8px;
+                    spacing: 8px;
+                    // The save's name stays in view when its section is folded away.
+                    ExpanderHeader {
+                        header: "Save";
+                        header-size: 15px;
+                        detail: Dashboard.save-label;
+                        expanded <=> Dashboard.save-open;
+                        toggled => { Dashboard.save-toggled(self.expanded); }
                     }
-                    ColorButton {
-                        text: "New";
-                        fill: Theme.ready;
-                        hover-color: Theme.ready-hover;
-                        pressed-color: Theme.ready-pressed;
-                        clicked => { Dashboard.new-target(); }
-                        Tooltip { text: @markdown("Start a fresh Target Pal. The card you were editing stays in the list."); }
+                    // (side by side they're wider than this pane)
+                    if Dashboard.save-open: VerticalLayout {
+                        spacing: 6px;
+                        ExportSaveButton { }
+                        ExportCsvButton { }
                     }
-                }
-                list := ListView {
-                    vertical-stretch: 1;
-                    for card in Dashboard.cards: VerticalLayout {
-                        // The pointer holds a card over this line.
-                        property <bool> over: Dashboard.dragged >= 0
-                            && Dashboard.drag-x >= list.absolute-position.x
-                            && Dashboard.drag-x < list.absolute-position.x + list.width
-                            && Dashboard.drag-y >= list.absolute-position.y
-                            && Dashboard.drag-y < list.absolute-position.y + list.height
-                            && Dashboard.drag-y >= self.absolute-position.y
-                            && Dashboard.drag-y < self.absolute-position.y + self.height;
-                        changed over => {
-                            if self.over {
-                                Dashboard.drag-over = card.group;
-                                Dashboard.drag-row = card;
-                            } else if Dashboard.drag-row == card {
-                                Dashboard.drag-over = -2;
-                            }
-                        }
-                        if card.heading: GroupHeading { card: card; }
-                        if !card.heading: TargetCard { card: card; }
-                    }
-                }
-                HorizontalLayout {
-                    spacing: 6px;
-                    Button {
-                        text: "New Group";
-                        horizontal-stretch: 1;
-                        clicked => { Dashboard.new-group(-1); }
-                        Tooltip { text: @markdown("Make a group to sort your Target Pals into. Drag them onto it, or use the ⋮ on a card."); }
-                    }
-                    Button {
-                        text: "Queue All";
-                        horizontal-stretch: 1;
-                        enabled: Dashboard.can-queue-all;
-                        clicked => { Dashboard.queue-all(); }
-                        Tooltip { text: @markdown("Search for every Target Pal, one after another, with the settings as they are now."); }
-                    }
-                }
-                if Dashboard.queue-running != "": QueueList { }
-            }
-        }
-
-        Pane {
-            horizontal-stretch: 1;
-            VerticalLayout {
-                padding: 8px;
-                spacing: 6px;
-
-                // One row of groups, each at most three controls tall, so the tree gets
-                // the rest of the height.
-                HorizontalLayout {
-                    spacing: 6px;
-                    alignment: start;
-                    Card {
-                        VerticalLayout {
-                            padding: 6px;
-                            spacing: 4px;
-                            Button {
-                                text: "Allowed Surgery Passives";
-                                height: 28px;
-                                clicked => {
-                                    Dashboard.open-list = Dashboard.open-list == 1 ? 0 : 1;
-                                }
-                            }
-                            HorizontalLayout {
-                                spacing: 8px;
-                                SolverLabel { text: "Max Gold Cost"; }
-                                LineEdit {
-                                    width: 64px;
-                                    height: 28px;
-                                    text <=> Solve.gold;
-                                    accessible-label: "Max Gold Cost";
-                                    edited(text) => { Solve.gold-edited(text); }
-                                    Tooltip { text: @markdown("\{SolveHelp.gold}"); }
-                                }
-                            }
-                            CompactCheck {
-                                label: "Simplify Surgery Search";
-                                help: SolveHelp.simplify;
-                                on: Solve.skip-surgery;
-                                clicked => { Solve.skip-toggled(); }
-                            }
-                        }
-                    }
-                    Card {
-                        VerticalLayout {
-                            padding: 6px;
-                            spacing: 4px;
-                            Button {
-                                text: "Allowed Bred Pals";
-                                height: 28px;
-                                clicked => {
-                                    Dashboard.open-list = Dashboard.open-list == 2 ? 0 : 2;
-                                }
-                            }
-                            CompactBox { label: "Max Breeding Steps"; help: SolveHelp.steps; value <=> Solve.breeding; which: 0; }
-                            CompactCheck {
-                                label: "Avoid Philanthropist Pals";
-                                help: SolveHelp.avoid-philanthropist;
-                                on: Solve.avoid-philanthropist;
-                                clicked => { Solve.avoid-philanthropist-toggled(); }
-                            }
-                        }
-                    }
-                    Card {
-                        VerticalLayout {
-                            padding: 6px;
-                            spacing: 4px;
-                            Button {
-                                text: "Allowed Wild Pals";
-                                height: 28px;
-                                clicked => {
-                                    Dashboard.open-list = Dashboard.open-list == 3 ? 0 : 3;
-                                }
-                            }
-                            CompactBox { label: "Max Wild Pals"; help: SolveHelp.wild; value <=> Solve.wild; which: 1; }
-                            CompactCheck {
-                                label: "Use Gender Reversers";
-                                help: SolveHelp.reversers;
-                                on: Solve.reversers;
-                                clicked => { Solve.reversers-toggled(); }
-                            }
-                        }
-                    }
-                    Card {
-                        VerticalLayout {
-                            padding: 6px;
-                            spacing: 4px;
-                            CompactBox { label: "Max Input Irrelevant Passives"; help: SolveHelp.input-passives; value <=> Solve.input-passives; which: 5; }
-                            CompactBox { label: "Max Bred Irrelevant Passives"; help: SolveHelp.bred-passives; value <=> Solve.bred-passives; which: 6; }
-                            CompactCheck {
-                                label: "Allow Special Cakes for Passives";
-                                help: SolveHelp.cakes;
-                                on: Solve.cakes;
-                                clicked => { Solve.cakes-toggled(); }
-                            }
-                        }
-                    }
-                    Card {
-                        VerticalLayout {
-                            padding: 6px;
-                            spacing: 4px;
-                            CompactBox { label: "Max Solver Steps"; help: SolveHelp.solver-steps; value <=> Solve.solver-steps; which: 2; }
-                            CompactBox { label: "Max CPUs"; help: SolveHelp.cpus; value <=> Solve.threads; which: 3; }
-                            CompactBox { label: "Max Days"; help: "Leave blank to keep every path. A number drops any path slower than that many days."; value <=> Solve.days; which: 4; }
-                        }
-                    }
-                    Card {
-                        width: 132px;
-                        VerticalLayout {
-                            padding: 6px;
-                            spacing: 4px;
-                            alignment: start;
-                            ColorButton {
-                                text: Solve.show-run ? "Run" : Solve.queue-label;
-                                enabled: Solve.can-run;
-                                fill: Solve.can-run ? Theme.ready : Theme.slate;
-                                hover-color: Solve.can-run ? Theme.ready-hover : Theme.slate-hover;
-                                pressed-color: Solve.can-run ? Theme.ready-pressed : Theme.slate-pressed;
-                                clicked => { Solve.run(); }
-                                Tooltip { text: Solve.show-run ? @markdown("Search for breeding paths using the loaded save and the current target.") : @markdown("Search for this target after the ones already waiting, with the settings as they are now."); }
-                            }
-                            if Solve.show-pause: Button { text: "Pause"; clicked => { Solve.pause(); } }
-                            if Solve.show-resume: Button { text: "Resume"; clicked => { Solve.resume(); } }
-                            if Solve.show-cancel: Button { text: "Cancel"; clicked => { Solve.cancel(); } }
-                            // Only useful while the search is still going.
-                            if Solve.show-cancel: ProgressIndicator { progress: Solve.overall / 100; }
-                        }
-                    }
-                }
-                if Solve.surgery-help != "" && !Solve.settings-valid: InvalidText { text: Solve.settings-help; }
-
-                // How the search is going, or how it ended, beside the start-here checkbox.
-                HorizontalLayout {
-                    spacing: 16px;
-                    Text {
-                        horizontal-stretch: 1;
-                        min-width: 0px;
-                        preferred-width: 0px;
-                        vertical-alignment: center;
+                    if LoadSave.export-note != "": ExportNote { }
+                    if LoadSave.missing-files != "": InvalidText {
+                        text: "Some player files are missing, so their Dimensional Pal Storage can't be read. See the Load save tab.";
                         wrap: word-wrap;
-                        // Small, so the line rarely wraps and moves the tree during a search.
-                        font-size: 11px;
-                        color: Solve.no-path && !Solve.show-cancel ? Theme.notice-text : Palette.foreground;
-                        text: !Solve.show-progress ? Solve.readiness
-                            : Solve.status + (Solve.elapsed != "" ? "  Elapsed " + Solve.elapsed : "")
-                                // The open card's own outcome, which isn't about a search still going.
-                                + (Solve.has-outcome && !Solve.outcome-is-error && !Solve.show-cancel ? "  " + Solve.outcome : "")
-                                + (Solve.has-running-note ? "  " + Solve.running-note : "")
-                                // Last, so its growing numbers don't move the other texts.
-                                + (Solve.show-step ? "  " + Solve.step-detail : "");
                     }
-                    Check {
-                        horizontal-stretch: 0;
-                        text: "Automatically load this save and start on Breeding Dashboard next time";
-                        state: Dashboard.start-here ? 1 : 0;
-                        clicked => { Dashboard.start-here-toggled(); }
-                        Tooltip { text: @markdown("When this is checked, PalCalc loads your last save and opens on this tab the next time it starts."); }
+                    if Dashboard.save-open: ExpanderHeader {
+                        header: "Game Settings";
+                        expanded <=> LoadSave.game-expanded;
                     }
-                }
-                if Solve.has-outcome && Solve.outcome-is-error: ErrorBox { text: Solve.outcome; }
-
-                Rectangle {
-                    vertical-stretch: 1;
-                    // A layout gives the canvas its size, so `changed width` runs.
-                    // Always laid out so Fit can wait for a real pane. An open allow
-                    // list covers this pane; the canvas stays laid out underneath.
-                    VerticalLayout {
-                        tree-canvas := TreeCanvas {
-                            vertical-stretch: 1;
+                    if Dashboard.save-open && LoadSave.game-expanded: GameSettingsForm { narrow: true; }
+                    HorizontalLayout {
+                        Text {
+                            text: "Target Pals";
+                            font-size: 15px;
+                            font-weight: 600;
+                            vertical-alignment: center;
                             horizontal-stretch: 1;
-                            visible: Dashboard.has-path;
+                        }
+                        ColorButton {
+                            text: "New";
+                            fill: Theme.ready;
+                            hover-color: Theme.ready-hover;
+                            pressed-color: Theme.ready-pressed;
+                            clicked => { Dashboard.new-target(); }
+                            Tooltip { text: @markdown("Start a fresh Target Pal. The card you were editing stays in the list."); }
                         }
                     }
-                    if !Dashboard.has-path && Dashboard.open-list == 0: Card {
-                        width: min(420px, parent.width - 24px);
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                        height: empty-box.preferred-height;
-                        // Amber when a search found nothing, so it isn't taken for "not run yet".
-                        background: Solve.no-path ? Theme.notice-background : Theme.card;
-                        border-color: Solve.no-path ? Theme.notice-border : Theme.card-border;
-                        empty-box := VerticalLayout {
-                            padding: 16px;
-                            spacing: 8px;
-                            Text {
-                                text: Dashboard.empty-title;
-                                color: Solve.no-path ? Theme.notice-text : Palette.foreground;
-                                font-size: 20px;
-                                font-weight: 600;
-                            }
-                            MutedText {
-                                text: Dashboard.empty-message;
-                                color: Solve.no-path ? Theme.notice-text : Theme.muted;
+                    Rectangle {
+                        vertical-stretch: 1;
+                        // Room for one card at least: the list has an x, so its own minimum is ignored.
+                        min-height: 66px;
+                        list := ListView {
+                            // Its scroll bar sits in the pane's edge, clear of the cards' buttons.
+                            x: 0;
+                            width: parent.width + 6px;
+                            height: 100%;
+                            for card in Dashboard.cards: VerticalLayout {
+                                // The pointer holds a card over this line.
+                                property <bool> over: Dashboard.dragged >= 0
+                                    && Dashboard.drag-x >= list.absolute-position.x
+                                    && Dashboard.drag-x < list.absolute-position.x + list.width
+                                    && Dashboard.drag-y >= list.absolute-position.y
+                                    && Dashboard.drag-y < list.absolute-position.y + list.height
+                                    && Dashboard.drag-y >= self.absolute-position.y
+                                    && Dashboard.drag-y < self.absolute-position.y + self.height;
+                                changed over => {
+                                    if self.over {
+                                        Dashboard.drag-over = card.group;
+                                        Dashboard.drag-row = card;
+                                    } else if Dashboard.drag-row == card {
+                                        Dashboard.drag-over = -2;
+                                    }
+                                }
+                                padding-right: 12px;
+                                if card.heading: GroupHeading { card: card; }
+                                if !card.heading: TargetCard { card: card; }
                             }
                         }
                     }
-                    if Dashboard.open-list == 1: Card {
-                        width: parent.width;
-                        height: parent.height;
-                        VerticalLayout {
-                            padding: 10px;
-                            spacing: 6px;
-                            Text {
-                                text: "Allowed Surgery Passives";
-                                font-size: 16px;
-                                font-weight: 600;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Button {
+                            text: "New Group";
+                            horizontal-stretch: 1;
+                            clicked => { Dashboard.new-group(-1); }
+                            Tooltip { text: @markdown("Make a group to sort your Target Pals into. Drag them onto it, or use the ⋮ on a card."); }
+                        }
+                        Button {
+                            text: "Queue All";
+                            horizontal-stretch: 1;
+                            enabled: Dashboard.can-queue-all;
+                            clicked => { Dashboard.queue-all(); }
+                            Tooltip { text: @markdown("Search for every Target Pal, one after another, with the settings as they are now."); }
+                        }
+                    }
+                    if Dashboard.queue-running != "": QueueList { }
+                }
+            }
+
+            Pane {
+                horizontal-stretch: 1;
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 6px;
+
+                    // One row of groups, each at most three controls tall, so the tree gets
+                    // the rest of the height. A narrower window puts some on a second row; the
+                    // window's default width must leave them room to spare, as fonts differ.
+                    FlexboxLayout {
+                        spacing: 4px;
+                        Card {
+                            VerticalLayout {
+                                padding: 6px;
+                                spacing: 4px;
+                                Button {
+                                    text: "Allowed Surgery Passives";
+                                    height: 28px;
+                                    clicked => {
+                                        Dashboard.open-list = Dashboard.open-list == 1 ? 0 : 1;
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    SolverLabel { text: "Max Gold Cost"; }
+                                    LineEdit {
+                                        width: 64px;
+                                        height: 28px;
+                                        text <=> Solve.gold;
+                                        label: "Max Gold Cost";
+                                        edited(text) => { Solve.gold-edited(text); }
+                                        Tooltip { text: @markdown("\{SolveHelp.gold}"); }
+                                    }
+                                }
+                                CompactCheck {
+                                    label: "Simplify Surgery Search";
+                                    help: SolveHelp.simplify;
+                                    on: Solve.skip-surgery;
+                                    clicked => { Solve.skip-toggled(); }
+                                }
                             }
-                            LineEdit {
-                                text <=> Solve.surgery-query;
-                                placeholder-text: "Search surgery passives";
-                                accessible-label: "Search surgery passives";
-                                edited(text) => { Solve.surgery-query-edited(text); }
+                        }
+                        Card {
+                            VerticalLayout {
+                                padding: 6px;
+                                spacing: 4px;
+                                Button {
+                                    text: "Allowed Bred Pals";
+                                    height: 28px;
+                                    clicked => {
+                                        Dashboard.open-list = Dashboard.open-list == 2 ? 0 : 2;
+                                    }
+                                }
+                                CompactBox { label: "Max Breeding Steps"; help: SolveHelp.steps; value <=> Solve.breeding; which: 0; }
+                                CompactCheck {
+                                    label: "Avoid Philanthropist Pals";
+                                    help: SolveHelp.avoid-philanthropist;
+                                    on: Solve.avoid-philanthropist;
+                                    clicked => { Solve.avoid-philanthropist-toggled(); }
+                                }
                             }
-                            HorizontalLayout {
-                                spacing: 8px;
+                        }
+                        Card {
+                            VerticalLayout {
+                                padding: 6px;
+                                spacing: 4px;
+                                Button {
+                                    text: "Allowed Wild Pals";
+                                    height: 28px;
+                                    clicked => {
+                                        Dashboard.open-list = Dashboard.open-list == 3 ? 0 : 3;
+                                    }
+                                }
+                                CompactBox { label: "Max Wild Pals"; help: SolveHelp.wild; value <=> Solve.wild; which: 1; }
+                                CompactCheck {
+                                    label: "Use Gender Reversers";
+                                    help: SolveHelp.reversers;
+                                    on: Solve.reversers;
+                                    clicked => { Solve.reversers-toggled(); }
+                                }
+                            }
+                        }
+                        Card {
+                            VerticalLayout {
+                                padding: 6px;
+                                spacing: 4px;
+                                CompactBox { label: "Max Input Irrelevant Passives"; help: SolveHelp.input-passives; value <=> Solve.input-passives; which: 5; }
+                                CompactBox { label: "Max Bred Irrelevant Passives"; help: SolveHelp.bred-passives; value <=> Solve.bred-passives; which: 6; }
+                                CompactCheck {
+                                    label: "Allow Special Cakes for Passives";
+                                    help: SolveHelp.cakes;
+                                    on: Solve.cakes;
+                                    clicked => { Solve.cakes-toggled(); }
+                                }
+                            }
+                        }
+                        Card {
+                            VerticalLayout {
+                                padding: 6px;
+                                spacing: 4px;
+                                CompactBox { label: "Max Solver Steps"; help: SolveHelp.solver-steps; value <=> Solve.solver-steps; which: 2; }
+                                CompactBox { label: "Max CPUs"; help: SolveHelp.cpus; value <=> Solve.threads; which: 3; }
+                                CompactBox { label: "Max Days"; help: "Leave blank to keep every path. A number drops any path slower than that many days."; value <=> Solve.days; which: 4; }
+                            }
+                        }
+                        Card {
+                            width: 132px;
+                            VerticalLayout {
+                                padding: 6px;
+                                spacing: 4px;
                                 alignment: start;
-                                Button { text: "Select all"; clicked => { Solve.surgery-bulk(0); } }
-                                Button { text: "Clear"; clicked => { Solve.surgery-bulk(1); } }
-                                Button { text: "Reset to defaults"; clicked => { Solve.surgery-bulk(2); } }
+                                ColorButton {
+                                    text: Solve.show-run ? "Run" : Solve.queue-label;
+                                    enabled: Solve.can-run;
+                                    fill: Solve.can-run ? Theme.ready : Theme.slate;
+                                    hover-color: Solve.can-run ? Theme.ready-hover : Theme.slate-hover;
+                                    pressed-color: Solve.can-run ? Theme.ready-pressed : Theme.slate-pressed;
+                                    clicked => { Solve.run(); }
+                                    Tooltip { text: Solve.show-run ? @markdown("Search for breeding paths using the loaded save and the current target.") : @markdown("Search for this target after the ones already waiting, with the settings as they are now."); }
+                                }
+                                if Solve.show-pause: Button { text: "Pause"; clicked => { Solve.pause(); } }
+                                if Solve.show-resume: Button { text: "Resume"; clicked => { Solve.resume(); } }
+                                if Solve.show-cancel: Button { text: "Cancel"; clicked => { Solve.cancel(); } }
+                                // Only useful while the search is still going.
+                                if Solve.show-cancel: ProgressIndicator { progress: Solve.overall / 100; }
                             }
-                            MutedText { text: Solve.surgery-status; }
-                            ScrollView {
+                        }
+                    }
+                    if Solve.surgery-help != "" && !Solve.settings-valid: InvalidText { text: Solve.settings-help; }
+
+                    // How the search is going, or how it ended, beside the start-here checkbox.
+                    HorizontalLayout {
+                        spacing: 16px;
+                        Text {
+                            horizontal-stretch: 1;
+                            // In a narrow window the checkbox's words are cut before these are.
+                            min-width: 240px;
+                            preferred-width: 240px;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                            // Small, so the line rarely wraps and moves the tree during a search.
+                            font-size: 11px;
+                            color: Solve.no-path && !Solve.show-cancel ? Theme.notice-text : Palette.foreground;
+                            text: !Solve.show-progress ? Solve.readiness
+                                : Solve.status + (Solve.elapsed != "" ? "  Elapsed " + Solve.elapsed : "")
+                                    // The open card's own outcome, which isn't about a search still going.
+                                    + (Solve.has-outcome && !Solve.outcome-is-error && !Solve.show-cancel ? "  " + Solve.outcome : "")
+                                    + (Solve.has-running-note ? "  " + Solve.running-note : "")
+                                    // Last, so its growing numbers don't move the other texts.
+                                    + (Solve.show-step ? "  " + Solve.step-detail : "");
+                        }
+                        Check {
+                            horizontal-stretch: 0;
+                            min-width: 60px;
+                            text: "Automatically load this save and start on Breeding Dashboard next time";
+                            state: Dashboard.start-here ? 1 : 0;
+                            clicked => { Dashboard.start-here-toggled(); }
+                            Tooltip { text: @markdown("When this is checked, PalCalc loads your last save and opens on this tab the next time it starts."); }
+                        }
+                    }
+                    if Solve.has-outcome && Solve.outcome-is-error: ErrorBox { text: Solve.outcome; }
+
+                    Rectangle {
+                        vertical-stretch: 1;
+                        // A layout gives the canvas its size, so `changed width` runs.
+                        // Always laid out so Fit can wait for a real pane. An open allow
+                        // list covers this pane; the canvas stays laid out underneath.
+                        VerticalLayout {
+                            tree-canvas := TreeCanvas {
                                 vertical-stretch: 1;
-                                VerticalLayout {
+                                horizontal-stretch: 1;
+                                visible: Dashboard.has-path;
+                            }
+                        }
+                        if !Dashboard.has-path && Dashboard.open-list == 0: Card {
+                            width: min(420px, parent.width - 24px);
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            height: empty-box.preferred-height;
+                            // Amber when a search found nothing, so it isn't taken for "not run yet".
+                            background: Solve.no-path ? Theme.notice-background : Theme.card;
+                            border-color: Solve.no-path ? Theme.notice-border : Theme.card-border;
+                            empty-box := VerticalLayout {
+                                padding: 16px;
+                                spacing: 8px;
+                                Text {
+                                    text: Dashboard.empty-title;
+                                    color: Solve.no-path ? Theme.notice-text : Palette.foreground;
+                                    font-size: 20px;
+                                    font-weight: 600;
+                                }
+                                MutedText {
+                                    text: Dashboard.empty-message;
+                                    color: Solve.no-path ? Theme.notice-text : Theme.muted;
+                                }
+                            }
+                        }
+                        if Dashboard.open-list == 1: Card {
+                            width: parent.width;
+                            height: parent.height;
+                            VerticalLayout {
+                                padding: 10px;
+                                spacing: 6px;
+                                Text {
+                                    text: "Allowed Surgery Passives";
+                                    font-size: 16px;
+                                    font-weight: 600;
+                                }
+                                LineEdit {
+                                    text <=> Solve.surgery-query;
+                                    placeholder-text: "Search surgery passives";
+                                    label: "Search surgery passives";
+                                    edited(text) => { Solve.surgery-query-edited(text); }
+                                }
+                                HorizontalLayout {
+                                    spacing: 8px;
                                     alignment: start;
-                                    for row in Solve.surgery: Check {
-                                        text: row.name;
-                                        detail: row.detail;
-                                        state: row.allowed ? 1 : 0;
-                                        clicked => { Solve.surgery-clicked(row.index); }
+                                    Button { text: "Select all"; clicked => { Solve.surgery-bulk(0); } }
+                                    Button { text: "Clear"; clicked => { Solve.surgery-bulk(1); } }
+                                    Button { text: "Reset to defaults"; clicked => { Solve.surgery-bulk(2); } }
+                                }
+                                MutedText { text: Solve.surgery-status; }
+                                ScrollView {
+                                    vertical-stretch: 1;
+                                    VerticalLayout {
+                                        alignment: start;
+                                        for row in Solve.surgery: Check {
+                                            text: row.name;
+                                            detail: row.detail;
+                                            state: row.allowed ? 1 : 0;
+                                            clicked => { Solve.surgery-clicked(row.index); }
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                    if Dashboard.open-list == 3: PalChecklist {
-                        width: parent.width;
-                        height: parent.height;
-                        fill-height: true;
-                        wild: true;
-                        title: "Allowed wild pals";
-                        help: "Wild pals are catches the solver may add.";
-                        status: Filters.wild-status;
-                        pals: Filters.wild-pals;
-                        query <=> Filters.wild-query;
-                    }
-                    if Dashboard.open-list == 2: PalChecklist {
-                        width: parent.width;
-                        height: parent.height;
-                        fill-height: true;
-                        wild: false;
-                        title: "Allowed bred pals";
-                        help: "Bred pals are children the solver may plan.";
-                        status: Filters.bred-status;
-                        pals: Filters.bred-pals;
-                        query <=> Filters.bred-query;
+                        if Dashboard.open-list == 3: PalChecklist {
+                            width: parent.width;
+                            height: parent.height;
+                            fill-height: true;
+                            wild: true;
+                            title: "Allowed wild pals";
+                            help: "Wild pals are catches the solver may add.";
+                            status: Filters.wild-status;
+                            pals: Filters.wild-pals;
+                            query <=> Filters.wild-query;
+                        }
+                        if Dashboard.open-list == 2: PalChecklist {
+                            width: parent.width;
+                            height: parent.height;
+                            fill-height: true;
+                            wild: false;
+                            title: "Allowed bred pals";
+                            help: "Bred pals are children the solver may plan.";
+                            status: Filters.bred-status;
+                            pals: Filters.bred-pals;
+                            query <=> Filters.bred-query;
+                        }
                     }
                 }
             }
-        }
 
-        Pane {
-            // Room for two skill pickers side by side, with all but the longest names whole.
-            width: 460px;
-            VerticalLayout {
-                padding: 8px;
-                spacing: 8px;
-                ScrollView {
-                    // Size to the editor. A fixed 560px floor left empty space above
-                    // Source Pals.
-                    height: editor-body.preferred-height;
-                    editor-body := VerticalLayout {
-                        // Without this the editor keeps its full-tab width and the
-                        // Reset and Presets buttons slide off the pane.
-                        width: parent.visible-width;
-                        alignment: start;
-                        spacing: 6px;
-                        HorizontalLayout {
-                            Text {
-                                text: "Target Pal";
-                                font-size: 15px;
-                                font-weight: 600;
-                                vertical-alignment: center;
-                                horizontal-stretch: 1;
-                            }
-                            Button {
-                                text: "Reset All";
-                                min-width: 72px;
-                                clicked => { Target.reset(); }
-                                Tooltip { text: @markdown("Clear the whole Target: Pal, gender, skills, and IVs."); }
-                            }
-                        }
-                        TargetEditorForm { narrow: true; }
-                    }
-                }
-                ExpanderHeader {
-                    header: "Source Pals";
-                    expanded <=> Dashboard.source-open;
-                }
-                if Dashboard.source-open: ScrollView {
-                    height: 220px;
-                    VerticalLayout {
-                        width: parent.visible-width;
-                        SourcePalsPanel { }
-                    }
-                }
-                Text {
-                    text: Dashboard.results-header;
-                    font-size: 15px;
-                    font-weight: 600;
-                }
-                if Solve.owned-hint != "": NoticeBox { text: Solve.owned-hint; }
-                // One line per result. Columns are as wide as their longest text, and the
-                // table scrolls sideways when that's wider than the pane.
-                Rectangle {
-                    vertical-stretch: 1;
+            Pane {
+                // Room for two skill pickers side by side, with all but the longest names whole.
+                width: root.right-width;
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 8px;
                     ScrollView {
-                        content-width: max(self.visible-width, table.preferred-width);
-                        // The extra space keeps the sideways scroll bar off the last row.
-                        content-height: table.preferred-height + 12px;
-                        table := GridLayout {
-                            y: 0px;
-                            width: max(parent.visible-width, self.preferred-width);
-                            height: self.preferred-height;
-                            Row {
-                                ResultCell { text: "Effort"; header: true; }
-                                ResultCell { text: "# Steps"; header: true; }
-                                ResultCell { text: "# Cakes"; header: true; }
-                                ResultCell { text: "Passive Skills"; header: true; hidden: !Dashboard.show-passives; }
-                                ResultCell { text: "Input Locations"; header: true; horizontal-stretch: 1; }
-                            }
-                            for row in Dashboard.results: Row {
-                                ResultRowCell {
-                                    result: row.index;
-                                    text: row.effort;
-                                }
-                                ResultRowCell {
-                                    result: row.index;
-                                    text: row.steps;
-                                }
-                                ResultRowCell {
-                                    result: row.index;
-                                    text: row.cakes;
-                                }
-                                ResultRowCell {
-                                    result: row.index;
-                                    text: row.passives;
-                                    hidden: !Dashboard.show-passives;
-                                }
-                                ResultRowCell {
-                                    result: row.index;
-                                    text: row.locations;
+                        // Size to the editor. A fixed 560px floor left empty space above
+                        // Source Pals.
+                        height: editor-body.preferred-height;
+                        editor-body := VerticalLayout {
+                            // Without this the editor keeps its full-tab width and the
+                            // Reset and Presets buttons slide off the pane.
+                            width: parent.visible-width;
+                            alignment: start;
+                            spacing: 6px;
+                            HorizontalLayout {
+                                Text {
+                                    text: "Target Pal";
+                                    font-size: 15px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
                                     horizontal-stretch: 1;
                                 }
+                                Button {
+                                    text: "Reset All";
+                                    min-width: 72px;
+                                    clicked => { Target.reset(); }
+                                    Tooltip { text: @markdown("Clear the whole Target: Pal, gender, skills, and IVs."); }
+                                }
                             }
+                            TargetEditorForm { narrow: true; }
                         }
                     }
-                    GlowBorder { on: Solve.glow; }
+                    ExpanderHeader {
+                        header: "Source Pals";
+                        expanded <=> Dashboard.source-open;
+                    }
+                    if Dashboard.source-open: ScrollView {
+                        height: 220px;
+                        VerticalLayout {
+                            width: parent.visible-width;
+                            SourcePalsPanel { }
+                        }
+                    }
+                    Text {
+                        text: Dashboard.results-header;
+                        font-size: 15px;
+                        font-weight: 600;
+                    }
+                    if Solve.owned-hint != "": NoticeBox { text: Solve.owned-hint; }
+                    // One line per result. Columns are as wide as their longest text, and the
+                    // table scrolls sideways when that's wider than the pane.
+                    Rectangle {
+                        vertical-stretch: 1;
+                        ScrollView {
+                            content-width: max(self.visible-width, table.preferred-width);
+                            // The extra space keeps the sideways scroll bar off the last row.
+                            content-height: table.preferred-height + 12px;
+                            table := GridLayout {
+                                y: 0px;
+                                width: max(parent.visible-width, self.preferred-width);
+                                height: self.preferred-height;
+                                Row {
+                                    ResultCell { text: "Effort"; header: true; }
+                                    ResultCell { text: "# Steps"; header: true; }
+                                    ResultCell { text: "# Cakes"; header: true; }
+                                    ResultCell { text: "Passive Skills"; header: true; hidden: !Dashboard.show-passives; }
+                                    ResultCell { text: "Input Locations"; header: true; horizontal-stretch: 1; }
+                                }
+                                for row in Dashboard.results: Row {
+                                    ResultRowCell {
+                                        result: row.index;
+                                        text: row.effort;
+                                    }
+                                    ResultRowCell {
+                                        result: row.index;
+                                        text: row.steps;
+                                    }
+                                    ResultRowCell {
+                                        result: row.index;
+                                        text: row.cakes;
+                                    }
+                                    ResultRowCell {
+                                        result: row.index;
+                                        text: row.passives;
+                                        hidden: !Dashboard.show-passives;
+                                    }
+                                    ResultRowCell {
+                                        result: row.index;
+                                        text: row.locations;
+                                        horizontal-stretch: 1;
+                                    }
+                                }
+                            }
+                        }
+                        GlowBorder { on: Solve.glow; }
+                    }
                 }
             }
         }

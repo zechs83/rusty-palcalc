@@ -2,8 +2,8 @@
 // description, filtered by the search box and sorted by a clicked column. It opens from
 // the 🔍 button in the Target editor and closes with Close, ×, or Escape. Rust fills
 // PassiveSearch (src/app.rs) from palcalc-app's passive_search module. Read only.
-import { Button, LineEdit, ScrollView, Palette } from "std-widgets.slint";
-import { Theme, MutedText, Panel, Check, RankBadge } from "widgets.slint";
+import { ScrollView, Palette } from "std-widgets.slint";
+import { Theme, MutedText, Panel, Check, RankBadge, Button, LineEdit } from "widgets.slint";
 
 // With a `heading`, the row is only that: the name of the type listed below it.
 export struct PassiveSearchRow {
@@ -75,7 +75,7 @@ export component PassiveSearchOverlay inherits Panel {
         search := LineEdit {
             text: PassiveSearch.query;
             placeholder-text: "Name or description";
-            accessible-label: "Search passive skills";
+            label: "Search passive skills";
             // The panel is made each time it opens, so this focuses the new box.
             init => { self.focus(); }
             edited(value) => { PassiveSearch.searched(value); }
