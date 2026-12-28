@@ -85,7 +85,7 @@ fn custom_pals() {
     dialog.invoke_cancel();
 
     // + adds a Pal, and its Pal box has the keyboard.
-    screen.click(413.0, 295.0);
+    screen.click(413.0, 323.0);
     screen.advance(100);
     assert!(g.get_editor_open() && g.get_editing() == 0);
     assert_eq!(slots(&app), ["?", "+"]);
