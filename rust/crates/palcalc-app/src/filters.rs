@@ -406,7 +406,9 @@ pub fn summary(world: Option<&WorldContents>, included: usize) -> Summary {
         };
     };
     let total = world.pals.len();
-    let player_help = if world.players.len() <= 1 {
+    let player_help = if world.players.is_empty() {
+        "This save has no players."
+    } else if world.players.len() == 1 {
         "This save has one player. Check that guild or player to include their pals."
     } else {
         "Check a guild to include every player in it, or pick any combination of players. Base pals follow the guild. Guilds and players start checked."

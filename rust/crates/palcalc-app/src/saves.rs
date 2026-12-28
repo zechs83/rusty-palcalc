@@ -10,6 +10,7 @@ use std::time::SystemTime;
 
 use palcalc_savegame::{WorldFiles, game_pass};
 
+use crate::blank_saves;
 use crate::dotnet_path::{
     self as p, ListError, SEPARATOR, directory_exists, directory_name, dotnet_sort, file_exists,
     file_name, files_in, folders_in, full_path_or_same,
@@ -481,6 +482,9 @@ pub fn resolve_world_folder(input: Option<&str>, home: &str) -> Result<String, S
 /// a trailing separator, and `~` dealt with; a folder stays that folder; `Level.sav` or
 /// another file in a save becomes the save's folder. Doesn't check it's a world.
 pub fn normalize_save_path(input: Option<&str>, home: &str) -> String {
+    if let Some(name) = input.and_then(blank_saves::name_of) {
+        return blank_saves::path(name);
+    }
     let path = clean_user_path(input, home);
     if path.is_empty() {
         return String::new();
@@ -609,6 +613,9 @@ pub fn load_save(
     home: &str,
     db: &palcalc_data::GameData,
 ) -> Result<palcalc_savegame::LoadedWorld, String> {
+    if let Some(name) = blank_saves::name_of(input) {
+        return Ok(blank_saves::world(name));
+    }
     let folder = resolve_world_folder(Some(input), home)?;
     let path = Path::new(&folder);
     log::debug!("Loading the save at {folder}");

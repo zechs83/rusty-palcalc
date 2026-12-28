@@ -279,6 +279,7 @@ impl Inner {
                 g.set_visible(false);
                 return;
             };
+            let blank = super::blank_saves::is_blank(world);
             let (world, search) = (&world.contents, &window.search);
             let searching = !search.is_empty();
             let rows = window.rows();
@@ -316,6 +317,8 @@ impl Inner {
                     _ if bad_iv => "IVs go from 0 to 100.".to_owned(),
                     _ if !searching => match world.pals.len() - s.save_pals {
                         0 => format!("{} Pals in this save", s.save_pals),
+                        1 if s.save_pals == 0 => "1 custom Pal".to_owned(),
+                        n if s.save_pals == 0 => format!("{n} custom Pals"),
                         n => format!("{} Pals in this save, and {n} custom", s.save_pals),
                     },
                     0 => "No matches found".to_owned(),
@@ -366,6 +369,8 @@ impl Inner {
                 if (all && pals.is_empty()) || (!all && custom.is_none() && tabs.is_empty()) {
                     if searching {
                         "No matches found"
+                    } else if blank {
+                        "No Pals yet. Make a custom container, then click + in it to add one."
                     } else {
                         "This save doesn't contain any Pals."
                     }

@@ -12,6 +12,7 @@ use std::time::SystemTime;
 use palcalc_data::{GameData, Gender};
 use palcalc_savegame::{LoadedWorld, PalInstance, WorldContents};
 
+use crate::blank_saves;
 use crate::dotnet_path::file_name;
 use crate::files::{DateTime, RecentSaveEntry};
 use crate::location::{Grids, format_location};
@@ -23,6 +24,7 @@ pub const SOURCE_RECENT: &str = "Recent";
 pub const SOURCE_STEAM: &str = "Steam save";
 pub const SOURCE_GAME_PASS: &str = "Game Pass save";
 pub const SOURCE_CHOSEN: &str = "Chosen file";
+pub const SOURCE_BLANK: &str = "Blank save";
 
 /// One entry in the save dropdown (C# `SaveChoice`).
 #[derive(Debug, Clone, PartialEq)]
@@ -31,7 +33,8 @@ pub struct SaveChoice {
     pub path: String,
     /// World name and day when known, otherwise the folder's name.
     pub label: String,
-    /// [`SOURCE_RECENT`], [`SOURCE_STEAM`], [`SOURCE_GAME_PASS`], or [`SOURCE_CHOSEN`].
+    /// [`SOURCE_RECENT`], [`SOURCE_STEAM`], [`SOURCE_GAME_PASS`],
+    /// [`SOURCE_CHOSEN`], or [`SOURCE_BLANK`].
     pub source: &'static str,
     pub last_modified: Option<SystemTime>,
 }
@@ -43,6 +46,7 @@ impl SaveChoice {
         source: &'static str,
         last_modified: Option<SystemTime>,
     ) -> SaveChoice {
+        let is_blank_save = blank_saves::name_of(path).is_some();
         SaveChoice {
             path: path.to_owned(),
             label: if is_blank(label) {
@@ -50,13 +54,16 @@ impl SaveChoice {
             } else {
                 dotnet_trim(label).to_owned()
             },
-            source,
+            source: if is_blank_save { SOURCE_BLANK } else { source },
             last_modified,
         }
     }
 
     /// The second line: where it came from, when it was saved, and the folder.
     pub fn detail(&self) -> String {
+        if self.source == SOURCE_BLANK {
+            return format!("{SOURCE_BLANK} · only the Pals you add");
+        }
         match self.last_modified {
             Some(t) => format!(
                 "{} · saved {} · {}",

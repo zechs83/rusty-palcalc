@@ -34,9 +34,11 @@
 //!   ([`save_export`]);
 //! - the Tools menu's Find All Breedable ([`breedable_tool`]) and Combos By Child
 //!   ([`combos_tool`], `tests/combos_parity.rs`), and its Save Inspector ([`inspector`])
-//!   with the Pals people add there ([`custom_pals`]).
+//!   with the Pals people add there ([`custom_pals`]), also to a save with nothing else
+//!   ([`blank_saves`]).
 
 pub mod about;
+pub mod blank_saves;
 pub mod breedable_tool;
 pub mod builtin_presets;
 pub mod combos_tool;

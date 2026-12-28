@@ -55,7 +55,7 @@ use palcalc_app::filters::{
 use palcalc_app::groups::{self, Group, ListRow};
 use palcalc_app::load_save::{
     PalRow, Summary, add_recent, fill_from_detected, filter_rows, is_showing_selected_save,
-    list_status, load_button, pal_rows, recent_entry, relabel, save_choices, summary,
+    list_status, load_button, pal_rows, recent_entry, relabel, summary,
 };
 use palcalc_app::map::{self, MapView, PalPlace};
 use palcalc_app::navigation::{self, NavState};
@@ -114,6 +114,7 @@ use crate::{
     TreePassiveItem, TreeRowItem, Updates,
 };
 
+mod blank_saves;
 mod custom_pals;
 mod inspector;
 
@@ -527,6 +528,7 @@ enum NameAction {
     RenameGroup(GroupedList, usize),
     NewCustomContainer,
     RenameCustomContainer(usize),
+    NewBlankSave,
 }
 
 /// A list sorted into groups.
@@ -569,6 +571,9 @@ impl NameAction {
             NameAction::RenamePreset(i) => validate_preset_name(presets, name, Some(i)),
             NameAction::NewGroup(list, _) => groups::name_error(list.groups(s), name, None),
             NameAction::RenameGroup(list, i) => groups::name_error(list.groups(s), name, Some(i)),
+            NameAction::NewBlankSave => {
+                palcalc_app::blank_saves::name_error(&s.custom.blank_saves, name)
+            }
             NameAction::NewCustomContainer => Self::custom_container_error(s, name, None),
             NameAction::RenameCustomContainer(i) => Self::custom_container_error(s, name, Some(i)),
         }
@@ -585,6 +590,8 @@ enum ConfirmAction {
     ClearPresets,
     ResetSettings,
     DeleteCustomContainer(usize),
+    /// The one on screen.
+    RemoveBlankSave,
     /// Close the program, with searches left.
     Close,
 }
@@ -900,6 +907,8 @@ fn connect(ui: &MainWindow, inner: &Rc<Inner>) {
     on!(ls, on_choose, |me, index| me.choose(index));
     on!(ls, on_browse, |me| me.browse());
     on!(ls, on_load, |me| me.start_load());
+    on!(ls, on_new_blank_save, |me| me.new_blank_save());
+    on!(ls, on_remove_blank_save, |me| me.ask_remove_blank_save());
     on!(ls, on_export_csv, |me| me.export_csv());
     on!(ls, on_export_save, |me| me.export_save());
     on!(ls, on_game_text_edited, |me, which, text| me
@@ -1504,18 +1513,7 @@ impl Inner {
                 return;
             }
             s.loading = true;
-            s.error.clear();
-            s.world = None;
-            s.export_note.clear();
-            s.export_failed = false;
-            s.rows.clear();
-            s.tree.clear();
-            s.summary = Summary::default();
-            // Paths belong to the save that was on screen. Cards stay, and once the save
-            // loads, each card's saved paths from that world come back from paths.json.
-            s.sessions.clear();
-            Self::show_session(&mut s, CardSession::default());
-            s.remembered.world_folder = None;
+            Self::unload(&mut s);
             s.show_other_tabs = navigation::show_other_tabs(s.show_other_tabs, false, true);
             s.tab = navigation::allowed_tab(s.tab, s.show_other_tabs);
             // The box drops quotes, spaces, and the file name.
@@ -1548,6 +1546,22 @@ impl Inner {
                 me.finish_load(path, result);
             },
         );
+    }
+
+    /// Takes the save off the screen.
+    fn unload(s: &mut State) {
+        s.error.clear();
+        s.world = None;
+        s.export_note.clear();
+        s.export_failed = false;
+        s.rows.clear();
+        s.tree.clear();
+        s.summary = Summary::default();
+        // Paths belong to the save that was on screen. Cards stay, and once a save loads,
+        // each card's saved paths from that world come back from paths.json.
+        s.sessions.clear();
+        Self::show_session(s, CardSession::default());
+        s.remembered.world_folder = None;
     }
 
     /// A picked Game Pass folder with several worlds: adds them to the dropdown, since they
@@ -1594,7 +1608,9 @@ impl Inner {
                         &s.remembered.recent_saves,
                         recent_entry(&world, DateTime::now_utc()),
                     );
-                    s.recent_saves.note(&world.world_folder);
+                    if !blank_saves::is_blank(&world) {
+                        s.recent_saves.note(&world.world_folder);
+                    }
                     s.save_pals = world.contents.pals.len();
                     s.world = Some(Rc::new(world));
                     custom_pals::place_pals(self.db, &mut s);
@@ -1629,11 +1645,7 @@ impl Inner {
         }
         {
             let mut s = self.state.borrow_mut();
-            let (choices, _) = save_choices(
-                &s.remembered.recent_saves,
-                &s.detected,
-                &s.remembered.save_path,
-            );
+            let (choices, _) = blank_saves::choices(&s);
             let Some(choice) = usize::try_from(index).ok().and_then(|i| choices.get(i)) else {
                 return;
             };
@@ -2484,6 +2496,12 @@ impl Inner {
                     drop(s);
                     return self.groups_changed(list);
                 }
+                NameAction::NewBlankSave => {
+                    s.dialog = TargetDialog::None;
+                    drop(s);
+                    self.push_target();
+                    return self.add_blank_save(&text);
+                }
                 NameAction::NewCustomContainer => {
                     s.dialog = TargetDialog::None;
                     drop(s);
@@ -2563,6 +2581,7 @@ impl Inner {
                 self.presets_changed();
             }
             ConfirmAction::ResetSettings => self.apply_reset(),
+            ConfirmAction::RemoveBlankSave => self.remove_blank_save(),
             ConfirmAction::DeleteCustomContainer(i) => {
                 self.remove_custom_container(i);
                 self.push_target();
@@ -4107,7 +4126,7 @@ impl Inner {
         let r = &s.remembered;
         let ls = ui.global::<LoadSave>();
 
-        let (choices, selected) = save_choices(&r.recent_saves, &s.detected, &r.save_path);
+        let (choices, selected) = blank_saves::choices(&s);
         let items: Vec<SaveChoiceItem> = choices
             .iter()
             .map(|c| SaveChoiceItem {
@@ -4164,7 +4183,13 @@ impl Inner {
         ls.set_world_folder(sm.world_folder.as_str().into());
         ls.set_modified_line(sm.modified_line.as_str().into());
         ls.set_can_filter(has_save && !s.loading);
-        ls.set_can_export(has_save && !s.loading);
+        let blank = s.world.as_deref().is_some_and(blank_saves::is_blank);
+        ls.set_blank(blank);
+        if blank {
+            let pals = s.world.as_ref().map_or(0, |w| w.contents.pals.len());
+            ls.set_counts_line(blank_saves::counts_line(pals).into());
+        }
+        ls.set_can_export(has_save && !blank && !s.loading);
         ls.set_exporting(s.save_exporting);
         ls.set_export_note(s.export_note.as_str().into());
         ls.set_export_failed(s.export_failed);

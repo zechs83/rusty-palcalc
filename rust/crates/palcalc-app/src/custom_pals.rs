@@ -28,6 +28,9 @@ pub struct CustomPalsFile {
     pub version: u32,
     #[serde(default)]
     pub worlds: Vec<World>,
+    /// The names of the blank saves ([`crate::blank_saves`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blank_saves: Vec<String>,
 }
 
 impl Default for CustomPalsFile {
@@ -35,6 +38,7 @@ impl Default for CustomPalsFile {
         CustomPalsFile {
             version: 1,
             worlds: Vec::new(),
+            blank_saves: Vec::new(),
         }
     }
 }
