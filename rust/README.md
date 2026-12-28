@@ -106,7 +106,9 @@ The Rust code copies the C# engine closely, including some odd behavior, so test
 - **Export Save.** Also puts each player's Dimensional Pal Storage in the ZIP. For an Xbox / Game Pass save, it leaves out the original's second copy of the files under their Game Pass names (`_raw_`). It stops with a message if a file can't be read.
 - **Export Save CSV.** Says where the file went (the original shows a message only when it couldn't be written). Both use the Windows region's list separator; on Linux Rusty PalCalc uses a comma.
 - **Times.** Rust writes times in `data/*.json` and reads save times in UTC; C# uses local time. Only the order of saves depends on this.
-- **Error text.** Folder errors use the system's own message, and the Rust save reader words its failure reasons differently. Messages that start the same way ("couldn't finish reading this save.") still match.
+- **Error text.** Folder errors use the system's own message, and the Rust save reader words its failure reasons differently. Messages that start the same way ("couldn't finish reading this save.") still match. Rust also names the file that couldn't be read, or both files when two with a `_dps.sav` belong to one player.
+- **Damaged data files.** When a file in `data/` can't be read, Rust keeps a copy as `<name>.bad.json`, uses defaults and says so on the Load save tab. The original also carries on with defaults, but can then save them over its settings and custom Pals files without keeping a copy.
+- **Time limit.** With a limit set, C# can return slower paths when the target needs one gender. Its window never sets one. Rust's Max days box does, so Rust drops those paths.
 - **Damaged Oodle data.** On some damaged data libooz carries on and fills the output with whatever memory follows its buffer. `palcalc-ooz` returns an error instead. When both accept the data, they give the same bytes.
 - **Sorting non-English text.** C# sorts some names (player files, presets) by culture rules; Rust uses the .NET en-US order measured for ASCII and falls back to code-point order for other characters.
 

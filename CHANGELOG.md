@@ -8,6 +8,11 @@ What changed in each version of Rusty PalCalc, newest first.
   Write it for players, not programmers.
 -->
 
+## Unreleased
+
+- **When a save can't be loaded because of one bad file, the message now names that file** and says what to do about it. The same goes for a backup copy of a player's files left in the Players folder.
+- Fixed Max days letting slower paths through when the Target Pal needs a certain gender.
+
 ## 0.1.0-beta.8 - Dec 28, 2026
 
 - **See where your Pals are.** Click the pin on an owned Pal in the breeding tree, Find All Breedable or Combos By Child to see its slot in the Palbox, party, storage or base. For Pals at a base or in a viewing cage, it also shows the base on the world map, which you can zoom and drag.
