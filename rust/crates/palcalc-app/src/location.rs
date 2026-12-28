@@ -97,6 +97,39 @@ fn slot_text(label: &str, grid: Option<(i32, Option<i32>)>, location: &PalLocati
     format!("{label} ({column},{row})")
 }
 
+/// The slots drawn for one container (one tab of it, if it has tabs), with the Pal's own
+/// slot. Counting from 1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SlotGrid {
+    pub tab: Option<i32>,
+    pub columns: i32,
+    pub rows: i32,
+    pub column: i32,
+    pub row: i32,
+}
+
+/// The slot grid for a place (C# `ContainerLocationPreviewViewModel`). A container without
+/// tabs shows its rows down to the Pal's, and a base at least three. Custom containers
+/// have none.
+pub fn slot_grid(location: &PalLocation, grids: &Grids) -> Option<SlotGrid> {
+    let kind = location.location_type;
+    if kind == LocationType::Custom || location.index < 0 {
+        return None;
+    }
+    let (columns, rows) = grids
+        .usable(kind)
+        .or_else(|| Grids::default().usable(kind))?;
+    let (tab, column, row) = tree_coord(columns, rows, location.index);
+    let least = if kind == LocationType::Base { 3 } else { 1 };
+    Some(SlotGrid {
+        tab,
+        columns,
+        rows: rows.unwrap_or(row.max(least)),
+        column,
+        row,
+    })
+}
+
 /// Tab, column, and row, counting from 1 (C# `PalDisplayCoord.FromLocation`).
 fn tree_coord(columns: i32, rows: Option<i32>, slot: i32) -> (Option<i32>, i32, i32) {
     let mut slot = slot;
@@ -152,5 +185,38 @@ mod tests {
         assert_eq!(at(LocationType::Palbox, 0), "Palbox (Tab 1 at (1,1))");
         assert_eq!(at(LocationType::Palbox, 37), "Palbox (Tab 2 at (2,2))");
         assert_eq!(at(LocationType::Base, 7), "Base (Slot (3,2))");
+    }
+
+    #[test]
+    fn slot_grids() {
+        use LocationType::*;
+        let grid = |location_type, index| {
+            let location = PalLocation {
+                container_id: "box".into(),
+                location_type,
+                index,
+            };
+            let g = slot_grid(&location, &Grids::default())?;
+            // The marked slot is the one the place text names.
+            let text = format_tree_location(&location, &Grids::default());
+            if location_type != PlayerParty {
+                assert!(
+                    text.ends_with(&format!("({},{})", g.column, g.row)),
+                    "{text}"
+                );
+            }
+            assert!((1..=g.columns).contains(&g.column) && (1..=g.rows).contains(&g.row));
+            Some((g.tab, g.columns, g.rows, g.column, g.row))
+        };
+        assert_eq!(grid(Palbox, 0), Some((Some(1), 6, 5, 1, 1)));
+        assert_eq!(grid(Palbox, 29), Some((Some(1), 6, 5, 6, 5)));
+        assert_eq!(grid(Palbox, 30), Some((Some(2), 6, 5, 1, 1)));
+        assert_eq!(grid(DimensionalPalStorage, 31), Some((Some(2), 6, 5, 2, 1)));
+        assert_eq!(grid(GlobalPalStorage, 5), Some((Some(1), 6, 5, 6, 1)));
+        assert_eq!(grid(PlayerParty, 4), Some((None, 5, 1, 5, 1)));
+        assert_eq!(grid(Base, 0), Some((None, 5, 3, 1, 1)));
+        assert_eq!(grid(Base, 19), Some((None, 5, 4, 5, 4)));
+        assert_eq!(grid(ViewingCage, 7), Some((None, 6, 2, 2, 2)));
+        assert_eq!(grid(Custom, 0), None);
     }
 }

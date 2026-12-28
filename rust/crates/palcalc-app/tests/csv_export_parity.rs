@@ -2,7 +2,7 @@
 //! exporter (PalCalc.ParityDump `csv-export`, see CsvDump.cs): the whole file, byte for
 //! byte, for every made-up world from palcalc-savegame's tests, plus the map coordinate
 //! text for positions that test the number formatting (halves round to even, thousands,
-//! "-0").
+//! "-0"), and the same positions on the map picture.
 //!
 //! Needs the .NET SDK. `PALCALC_SKIP_CSHARP_PARITY=1` skips it (CI never does).
 
@@ -12,8 +12,9 @@ mod savegame_common;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use palcalc_app::csv_export::{NEWLINE, export, map_coord_text};
+use palcalc_app::csv_export::{NEWLINE, export};
 use palcalc_app::location::Grids;
+use palcalc_app::map::{map_coord_text, map_point};
 use palcalc_app::saves::load_save;
 use palcalc_data::GameData;
 use serde_json::{Value, json};
@@ -83,6 +84,15 @@ fn csv_matches_the_original() {
         coords.push(json!([d * 459.0 - 123888.0, d * 459.0 + 158000.0]));
     }
 
+    // The map picture's corners, and a point off it.
+    for (x, y) in [
+        (349400.0, -724400.0),
+        (-1099400.0, 724400.0),
+        (400000.0, 800000.0),
+    ] {
+        coords.push(json!([x, y]));
+    }
+
     let mut compared = 0;
     let mut with_pals = 0;
     for (n, folder) in worlds(&root).iter().enumerate() {
@@ -110,7 +120,15 @@ fn csv_matches_the_original() {
         if n == 0 {
             for (c, w) in coords.iter().zip(want["coords"].as_array().unwrap()) {
                 let (x, y) = (c[0].as_f64().unwrap(), c[1].as_f64().unwrap());
-                assert_eq!(map_coord_text(x, y), w.as_str().unwrap(), "coords for {c}");
+                assert_eq!(
+                    map_coord_text(x, y),
+                    w["text"].as_str().unwrap(),
+                    "coords for {c}"
+                );
+                let point = map_point(x, y);
+                let on_map = |key: &str| w[key].as_str().unwrap().parse::<f64>().unwrap();
+                assert_eq!(on_map("mapX"), point.x, "map x for {c}");
+                assert_eq!(on_map("mapY"), point.y, "map y for {c}");
             }
         }
     }

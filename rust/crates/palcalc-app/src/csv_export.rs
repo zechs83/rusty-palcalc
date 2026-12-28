@@ -14,6 +14,7 @@ use palcalc_data::{AttackRef, GameData, Gender, Localized, PassiveRef};
 use palcalc_savegame::{ContainerKind, LocationType, PalInstance, WorldContents};
 
 use crate::location::{Grids, format_tree_location};
+use crate::map::{base_of, map_coord_text};
 
 /// The file name the save dialog suggests.
 pub const DEFAULT_FILE_NAME: &str = "Pals.csv";
@@ -162,7 +163,9 @@ fn row(world: &WorldContents, db: &GameData, grids: &Grids, p: &PalInstance) -> 
                 .map(|o| format!("Owned by {o}"))
                 .unwrap_or_default(),
             location_text(p, grids),
-            map_coords(world, p).unwrap_or_default(),
+            base_of(world, &p.location)
+                .map(|b| map_coord_text(b.position.x, b.position.y))
+                .unwrap_or_default(),
             p.iv_hp.to_string(),
             p.iv_shot.to_string(),
             p.iv_defense.to_string(),
@@ -318,47 +321,6 @@ fn guild_of_container<'a>(
     }
 }
 
-/// The map position of the Pal's base, for Pals at a base or in its viewing cage, as the
-/// in-game map labels it (C# `MapCoord.UIFromWorldCoord`, `DisplayCoordsText`).
-fn map_coords(world: &WorldContents, p: &PalInstance) -> Option<String> {
-    let id = &p.location.container_id;
-    let base = match p.location.location_type {
-        LocationType::Base => world
-            .bases
-            .iter()
-            .find(|b| b.container_id.as_ref() == Some(id)),
-        LocationType::ViewingCage => world.bases.iter().find(|b| b.viewing_cage_ids.contains(id)),
-        _ => None,
-    }?;
-    Some(map_coord_text(base.position.x, base.position.y))
-}
-
-/// "X, Y" on the in-game map for a world position, each as .NET `N0` writes it.
-pub fn map_coord_text(world_x: f64, world_y: f64) -> String {
-    let x = (world_y - 158000.0) / 459.0;
-    let y = (world_x + 123888.0) / 459.0;
-    format!("{}, {}", n0(x), n0(y))
-}
-
-/// .NET `ToString("N0")` in US English: rounded half to even (0.5 is "0", 2.5 is "2"),
-/// commas between thousands, and "-0" for a small negative number.
-fn n0(value: f64) -> String {
-    let rounded = value.round_ties_even();
-    let digits = format!("{}", rounded.abs() as u64);
-    let mut grouped = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
-            grouped.push(',');
-        }
-        grouped.push(c);
-    }
-    if value < 0.0 {
-        format!("-{grouped}")
-    } else {
-        grouped
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -397,19 +359,6 @@ mod tests {
         let separator = list_separator();
         assert!(!separator.is_empty());
         assert_eq!(separator, separator.trim());
-    }
-
-    #[test]
-    fn numbers_like_dotnet() {
-        assert_eq!(n0(0.0), "0");
-        assert_eq!(n0(0.5), "0");
-        assert_eq!(n0(1.5), "2");
-        assert_eq!(n0(2.5), "2");
-        assert_eq!(n0(1234.5), "1,234");
-        assert_eq!(n0(-1235.5), "-1,236");
-        assert_eq!(n0(999.4), "999");
-        assert_eq!(n0(-0.3), "-0");
-        assert_eq!(n0(1_234_567.0), "1,234,567");
     }
 
     /// Gender, stats, passives, and unknown skills, which the made-up worlds of

@@ -50,6 +50,7 @@ pub mod json;
 pub mod load_save;
 pub mod location;
 pub mod log_file;
+pub mod map;
 pub mod navigation;
 pub mod passive_search;
 pub mod passive_types;

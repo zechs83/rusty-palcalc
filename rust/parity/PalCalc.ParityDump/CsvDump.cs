@@ -1,7 +1,9 @@
 // csv-export <world-folder> <coords.json> <out.json>, for
 // rust/crates/palcalc-app/tests/csv_export_parity.rs.
 //
-// Writes {"csv": the original's "Export Save CSV" text for the world, "coords": [...]}.
+// Writes {"csv": the original's "Export Save CSV" text for the world, "coords": [...]}, with
+// each position's text and its place on the map picture ("mapX", "mapY": as text, since
+// serde_json can read a number one step off in its last digit).
 // The export is copied from PalCalc.UI (which doesn't build on Linux): PalCSVExporter's
 // columns, CSVExporter's layout, PalRefLocationViewModel's owner and location texts,
 // CachedSaveGame's guild lookups, and MapCoordViewModel.DisplayCoordsText, all in English
@@ -27,7 +29,15 @@ static class CsvDump
         w.WriteStartArray("coords");
         using var coords = JsonDocument.Parse(File.ReadAllBytes(coordsPath));
         foreach (var c in coords.RootElement.EnumerateArray())
-            w.WriteStringValue(CoordsText(new WorldCoord { X = c[0].GetDouble(), Y = c[1].GetDouble() }));
+        {
+            var world = new WorldCoord { X = c[0].GetDouble(), Y = c[1].GetDouble() };
+            var onMap = MapCoord.NormalizedFromWorldCoord(world);
+            w.WriteStartObject();
+            w.WriteString("text", CoordsText(world));
+            w.WriteString("mapX", onMap.X.ToString("R", CultureInfo.InvariantCulture));
+            w.WriteString("mapY", onMap.Y.ToString("R", CultureInfo.InvariantCulture));
+            w.WriteEndObject();
+        }
         w.WriteEndArray();
         w.WriteEndObject();
     }
