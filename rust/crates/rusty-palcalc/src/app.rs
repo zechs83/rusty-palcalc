@@ -40,9 +40,10 @@ use palcalc_app::breedable_tool;
 use palcalc_app::combos_tool;
 use palcalc_app::csv_export;
 use palcalc_app::dashboard::{
-    CLOSE_CONFIRM, CLOSE_TITLE, EMPTY_MESSAGE, EMPTY_TITLE, Ended, RESET_CONFIRM, RESET_MESSAGE,
-    RESET_TITLE, SEARCH_STOPPED_DELETED, SEARCHING, TargetPalCard, TargetPals, WAITING_CARD,
-    apply_card, card_view, close_message, edited_since, reset_all_settings, species_name,
+    CLOSE_CONFIRM, CLOSE_TITLE, EMPTY_MESSAGE, EMPTY_TITLE, Ended, ListRow, RESET_CONFIRM,
+    RESET_MESSAGE, RESET_TITLE, SEARCH_STOPPED_DELETED, SEARCHING, TargetPalCard, TargetPals,
+    WAITING_CARD, apply_card, card_view, close_message, edited_since, reset_all_settings,
+    species_name,
 };
 use palcalc_app::files::{DateTime, Store};
 use palcalc_app::filters::{
@@ -454,6 +455,8 @@ struct Inner {
     path_model: Rc<VecModel<PathItem>>,
     card_model: Rc<VecModel<TargetCardItem>>,
     queue_model: Rc<VecModel<SharedString>>,
+    /// The names of the Target Pal groups.
+    group_model: Rc<VecModel<SharedString>>,
     result_model: Rc<VecModel<ResultTableItem>>,
     tree_card_model: Rc<VecModel<TreeCardItem>>,
     /// Ticks the run clock while a search is going.
@@ -464,11 +467,35 @@ struct Inner {
     glow_timer: Timer,
 }
 
+/// What the name box names.
+#[derive(Clone, Copy, Debug)]
+enum NameAction {
+    NewPreset,
+    RenamePreset(usize),
+    /// With this card in it, when given.
+    NewGroup(Option<usize>),
+    RenameGroup(usize),
+}
+
+impl NameAction {
+    /// Why `name` can't be used; empty when it can.
+    fn error(self, s: &State, name: &str) -> String {
+        let presets = &s.remembered.presets;
+        match self {
+            NameAction::NewPreset => validate_preset_name(presets, name, None),
+            NameAction::RenamePreset(i) => validate_preset_name(presets, name, Some(i)),
+            NameAction::NewGroup(_) => s.target_pals.group_name_error(name, None),
+            NameAction::RenameGroup(i) => s.target_pals.group_name_error(name, Some(i)),
+        }
+    }
+}
+
 /// What a yes/no box does after yes.
 #[derive(Clone, Copy, Debug)]
 enum ConfirmAction {
     OverwritePreset(usize),
     DeletePreset(usize),
+    DeleteGroup(usize),
     ResetSettings,
     /// Close the program, with searches left.
     Close,
@@ -482,7 +509,7 @@ enum TargetDialog {
     Name {
         title: String,
         text: String,
-        rename: Option<usize>,
+        action: NameAction,
     },
     Confirm {
         title: String,
@@ -520,7 +547,8 @@ impl App {
             store.load_paths(),
         );
         remembered.restore(db, &settings, &targets, &presets);
-        let target_pals = TargetPals::restore(db, &remembered.targets);
+        let mut target_pals = TargetPals::restore(db, &remembered.targets);
+        target_pals.restore_groups(&remembered.target_groups);
         // A card without a Pal isn't in targets.json, so a new card can get its id. Its
         // paths must not come along.
         let ids: Vec<&str> = target_pals.cards.iter().map(|c| c.id.as_str()).collect();
@@ -624,6 +652,7 @@ impl App {
             path_model: Rc::new(VecModel::default()),
             card_model: Rc::new(VecModel::default()),
             queue_model: Rc::new(VecModel::default()),
+            group_model: Rc::new(VecModel::default()),
             result_model: Rc::new(VecModel::default()),
             tree_card_model: Rc::new(VecModel::default()),
             solve_timer: Timer::default(),
@@ -654,6 +683,7 @@ impl App {
         let dashboard = ui.global::<Dashboard>();
         dashboard.set_cards(ModelRc::from(inner.card_model.clone()));
         dashboard.set_queue(ModelRc::from(inner.queue_model.clone()));
+        dashboard.set_groups(ModelRc::from(inner.group_model.clone()));
         dashboard.set_results(ModelRc::from(inner.result_model.clone()));
         dashboard.set_tree_cards(ModelRc::from(inner.tree_card_model.clone()));
         fill_about(&ui);
@@ -831,6 +861,13 @@ fn connect(ui: &MainWindow, inner: &Rc<Inner>) {
     on!(dashboard, on_select_card, |me, index| me.select_card(index));
     on!(dashboard, on_delete_card, |me, index| me.delete_card(index));
     on!(dashboard, on_queue_all, |me| me.queue_all());
+    on!(dashboard, on_queue_group, |me, i| me.queue_group(i));
+    on!(dashboard, on_move_card, |me, i, group| me
+        .move_card(i, group));
+    on!(dashboard, on_new_group, |me, card| me.new_group(card));
+    on!(dashboard, on_rename_group, |me, i| me.rename_group(i));
+    on!(dashboard, on_delete_group, |me, i| me.delete_group(i));
+    on!(dashboard, on_toggle_group, |me, i| me.toggle_group(i));
     on!(dashboard, on_queue_move, |me, index, by| me
         .queue_move(index, by));
     on!(dashboard, on_queue_remove, |me, index| me
@@ -1106,6 +1143,7 @@ impl Inner {
         {
             let mut s = self.state.borrow_mut();
             s.remembered.targets = s.target_pals.saved_targets();
+            s.remembered.target_groups = s.target_pals.groups.clone();
             s.targets_dirty = true;
         }
         self.schedule_save();
@@ -1138,6 +1176,7 @@ impl Inner {
             if s.targets_dirty {
                 s.targets_dirty = false;
                 s.remembered.targets = s.target_pals.saved_targets();
+                s.remembered.target_groups = s.target_pals.groups.clone();
                 let file = s.remembered.capture_targets(self.db);
                 s.store.save_targets(&file);
             }
@@ -2115,7 +2154,7 @@ impl Inner {
         s.dialog = TargetDialog::Name {
             title: format!("Rename Preset '{}'", preset.name),
             text: preset.name.clone(),
-            rename: Some(i),
+            action: NameAction::RenamePreset(i),
         };
         drop(s);
         self.push_target();
@@ -2165,7 +2204,7 @@ impl Inner {
         s.dialog = TargetDialog::Name {
             title: "New Preset Name".into(),
             text: String::new(),
-            rename: None,
+            action: NameAction::NewPreset,
         };
         drop(s);
         self.push_target();
@@ -2181,15 +2220,31 @@ impl Inner {
     fn dialog_save(self: &Rc<Self>) {
         {
             let mut s = self.state.borrow_mut();
-            let TargetDialog::Name { text, rename, .. } = s.dialog.clone() else {
+            let TargetDialog::Name { text, action, .. } = s.dialog.clone() else {
                 return;
             };
-            if !validate_preset_name(&s.remembered.presets, &text, rename).is_empty() {
+            if !action.error(&s, &text).is_empty() {
                 return;
             }
-            match rename {
-                Some(i) => rename_preset(&mut s.remembered.presets, i, &text),
-                None => {
+            match action {
+                NameAction::NewGroup(card) => {
+                    s.target_pals.add_group(&text, card);
+                    s.dialog = TargetDialog::None;
+                    drop(s);
+                    return self.groups_changed();
+                }
+                NameAction::RenameGroup(i) => {
+                    if let Some(group) = s.target_pals.groups.get_mut(i) {
+                        text.trim().clone_into(&mut group.name);
+                    }
+                    s.dialog = TargetDialog::None;
+                    drop(s);
+                    return self.groups_changed();
+                }
+                NameAction::RenamePreset(i) => {
+                    rename_preset(&mut s.remembered.presets, i, &text);
+                }
+                NameAction::NewPreset => {
                     let required = s.target.required_passives(&self.catalogs);
                     let optional = s.target.optional_passives(&self.catalogs);
                     add_preset(&mut s.remembered.presets, &text, required, optional);
@@ -2210,6 +2265,15 @@ impl Inner {
             action
         };
         match action {
+            ConfirmAction::DeleteGroup(i) => {
+                let mut s = self.state.borrow_mut();
+                let groups = &mut s.target_pals.groups;
+                if i < groups.len() {
+                    groups.remove(i);
+                }
+                drop(s);
+                self.groups_changed();
+            }
             ConfirmAction::OverwritePreset(i) => {
                 let mut s = self.state.borrow_mut();
                 let required = s.target.required_passives(&self.catalogs);
@@ -2436,6 +2500,79 @@ impl Inner {
         self.push();
     }
 
+    /// Moves a card into a group, by dragging or from its menu; -1 is no group.
+    fn move_card(self: &Rc<Self>, index: i32, group: i32) {
+        let Ok(index) = usize::try_from(index) else {
+            return;
+        };
+        let group = usize::try_from(group).ok();
+        let moved = self
+            .state
+            .borrow_mut()
+            .target_pals
+            .move_to_group(index, group);
+        if moved {
+            self.groups_changed();
+        }
+    }
+
+    /// Asks for a new group's name. `card` goes into it; -1 for none.
+    fn new_group(self: &Rc<Self>, card: i32) {
+        self.state.borrow_mut().dialog = TargetDialog::Name {
+            title: "New Group Name".into(),
+            text: String::new(),
+            action: NameAction::NewGroup(usize::try_from(card).ok()),
+        };
+        self.push_target();
+    }
+
+    fn rename_group(self: &Rc<Self>, index: i32) {
+        self.with_group(index, |i, name| TargetDialog::Name {
+            title: format!("Rename Group '{name}'"),
+            text: name.to_owned(),
+            action: NameAction::RenameGroup(i),
+        });
+    }
+
+    fn delete_group(self: &Rc<Self>, index: i32) {
+        self.with_group(index, |i, name| TargetDialog::Confirm {
+            title: format!("Delete group '{name}'?"),
+            message: "Its Target Pals are kept. They go back to the top of the list.".into(),
+            label: "Delete".into(),
+            action: ConfirmAction::DeleteGroup(i),
+        });
+    }
+
+    fn with_group(self: &Rc<Self>, index: i32, dialog: impl FnOnce(usize, &str) -> TargetDialog) {
+        let Ok(i) = usize::try_from(index) else {
+            return;
+        };
+        {
+            let mut s = self.state.borrow_mut();
+            let Some(group) = s.target_pals.groups.get(i) else {
+                return;
+            };
+            s.dialog = dialog(i, &group.name);
+        }
+        self.push_target();
+    }
+
+    /// Shows or hides a group's cards.
+    fn toggle_group(self: &Rc<Self>, index: i32) {
+        if let Ok(i) = usize::try_from(index)
+            && let Some(group) = self.state.borrow_mut().target_pals.groups.get_mut(i)
+        {
+            group.collapsed = !group.collapsed;
+        }
+        self.groups_changed();
+    }
+
+    fn groups_changed(self: &Rc<Self>) {
+        self.mark_targets();
+        self.push_target();
+        self.push_dashboard();
+    }
+
     fn start_here_toggled(self: &Rc<Self>) {
         {
             let mut s = self.state.borrow_mut();
@@ -2658,9 +2795,9 @@ impl Inner {
             TargetDialog::Name {
                 title,
                 text,
-                rename,
+                action,
             } => {
-                let error = validate_preset_name(&s.remembered.presets, text, *rename);
+                let error = action.error(&s, text);
                 d.set_visible(true);
                 d.set_asking_name(true);
                 d.set_title(title.as_str().into());
@@ -2975,9 +3112,24 @@ impl Inner {
     /// Queue All: every Target Pal that can be searched for, with the settings as they are
     /// now. Ones already waiting keep their place.
     fn queue_all(self: &Rc<Self>) {
+        let cards = self.state.borrow().target_pals.in_shown_order();
+        self.queue_cards(&cards);
+    }
+
+    /// The same for one group.
+    fn queue_group(self: &Rc<Self>, group: i32) {
+        let cards = match usize::try_from(group) {
+            Ok(group) => self.state.borrow().target_pals.cards_in(Some(group)),
+            Err(_) => return,
+        };
+        self.queue_cards(&cards);
+    }
+
+    fn queue_cards(self: &Rc<Self>, cards: &[usize]) {
         {
             let mut s = self.state.borrow_mut();
-            for (i, card) in s.target_pals.cards.clone().into_iter().enumerate() {
+            for &i in cards {
+                let card = s.target_pals.cards[i].clone();
                 let search = if s.target_pals.selected == Some(i) {
                     self.capture_search(&s, &s.target, card)
                 } else {
@@ -3739,17 +3891,34 @@ impl Inner {
         let s = self.state.borrow();
         let has_path = !s.tree_layout.nodes.is_empty();
         d.set_has_path(has_path);
+        let group_number = |group: Option<usize>| group.map_or(-1, |g| g as i32);
         let cards: Vec<TargetCardItem> = s
             .target_pals
-            .cards
-            .iter()
-            .enumerate()
-            .map(|(i, card)| {
+            .rows()
+            .into_iter()
+            .map(|row| {
+                let (i, group) = match row {
+                    ListRow::Card { index, group } => (index, group),
+                    ListRow::Heading { group, cards } => {
+                        let shown = group.map(|g| &s.target_pals.groups[g]);
+                        return TargetCardItem {
+                            index: -1,
+                            heading: true,
+                            group: group_number(group),
+                            species: shown.map_or("No group", |g| g.name.as_str()).into(),
+                            collapsed: shown.is_some_and(|g| g.collapsed),
+                            count: cards as i32,
+                            ..TargetCardItem::default()
+                        };
+                    }
+                };
+                let card = &s.target_pals.cards[i];
                 let view = card_view(self.db, card, s.target_pals.selected == Some(i));
                 let image = portrait(&card.species_internal);
                 let (search, no_path) = Self::card_search(&s, card);
                 TargetCardItem {
                     index: i as i32,
+                    group: group_number(group),
                     species: view.species_name.into(),
                     passives: view.passives_summary.into(),
                     initials: view.initials.into(),
@@ -3758,8 +3927,15 @@ impl Inner {
                     selected: view.selected,
                     no_path,
                     search: search.into(),
+                    ..TargetCardItem::default()
                 }
             })
+            .collect();
+        let groups: Vec<SharedString> = s
+            .target_pals
+            .groups
+            .iter()
+            .map(|g| g.name.as_str().into())
             .collect();
         d.set_queue_running(
             s.running
@@ -3799,6 +3975,7 @@ impl Inner {
             .global::<Dashboard>()
             .set_show_passives(passives_differ);
         update_model(&self.card_model, cards);
+        update_model(&self.group_model, groups);
         update_model(&self.queue_model, queue);
         update_model(&self.result_model, result_items);
     }

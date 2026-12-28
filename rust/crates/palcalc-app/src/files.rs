@@ -178,6 +178,8 @@ impl Default for WorldPlayerSelection {
 pub struct TargetPalsFile {
     pub version: i32,
     pub targets: Option<List<TargetPalRecord>>,
+    /// Not written when there are none.
+    pub groups: Option<List<TargetGroupRecord>>,
 }
 
 impl Default for TargetPalsFile {
@@ -185,8 +187,18 @@ impl Default for TargetPalsFile {
         TargetPalsFile {
             version: 1,
             targets: Some(Vec::new()),
+            groups: None,
         }
     }
+}
+
+/// One group of Target Pals. Rusty PalCalc only.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TargetGroupRecord {
+    pub name: Option<String>,
+    pub collapsed: bool,
+    /// The ids of its Target Pals.
+    pub targets: Option<List<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -844,6 +856,17 @@ impl TargetPalsFile {
                         field(o, "ivDefense", &mut t.iv_defense, |v| int(v, "ivDefense"))
                     })
                 })
+            })?;
+            field(o, "groups", &mut f.groups, |v| {
+                list(v, "groups", |i| {
+                    object(i, "a group", |o, g: &mut TargetGroupRecord| {
+                        field(o, "name", &mut g.name, |v| opt_string(v, "name"))?;
+                        field(o, "collapsed", &mut g.collapsed, |v| {
+                            bool_value(v, "collapsed")
+                        })?;
+                        field(o, "targets", &mut g.targets, |v| strings(v, "targets"))
+                    })
+                })
             })
         })
     }
@@ -870,6 +893,19 @@ impl TargetPalsFile {
                 w.int_property("ivHp", t.iv_hp.into());
                 w.int_property("ivAttack", t.iv_attack.into());
                 w.int_property("ivDefense", t.iv_defense.into());
+                w.end_object();
+            }
+            w.end_array();
+        }
+        if let Some(groups) = &self.groups {
+            w.property("groups");
+            w.begin_array();
+            for group in groups.iter().flatten() {
+                w.begin_object();
+                w.opt_string("name", group.name.as_deref());
+                w.property("collapsed");
+                w.bool(group.collapsed);
+                w.opt_strings("targets", group.targets.as_deref());
                 w.end_object();
             }
             w.end_array();

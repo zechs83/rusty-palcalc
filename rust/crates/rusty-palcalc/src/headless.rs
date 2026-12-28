@@ -77,6 +77,23 @@ impl Screen {
         });
     }
 
+    /// Holds the left button down here, until [`Self::release_at`].
+    pub fn press_at(&self, x: f32, y: f32) {
+        let position = LogicalPosition::new(x, y);
+        self.send(WindowEvent::PointerMoved { position });
+        self.send(WindowEvent::PointerPressed {
+            position,
+            button: PointerEventButton::Left,
+        });
+    }
+
+    pub fn release_at(&self, x: f32, y: f32) {
+        self.send(WindowEvent::PointerReleased {
+            position: LogicalPosition::new(x, y),
+            button: PointerEventButton::Left,
+        });
+    }
+
     /// Presses at `from`, moves to `to` in small steps, and lets go.
     pub fn drag(&self, from: (f32, f32), to: (f32, f32)) {
         let start = LogicalPosition::new(from.0, from.1);

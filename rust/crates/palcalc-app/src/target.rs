@@ -1463,16 +1463,28 @@ pub fn check_skills(
 
 /// Empty when `name` can be used: not blank, and not another preset's name.
 pub fn validate_preset_name(presets: &[Preset], name: &str, except: Option<usize>) -> String {
+    validate_name(
+        presets.iter().map(|p| p.name.as_str()),
+        "preset",
+        name,
+        except,
+    )
+}
+
+/// The same for anything else with a name; `kind` is what it's called.
+pub fn validate_name<'a>(
+    mut names: impl Iterator<Item = &'a str>,
+    kind: &str,
+    name: &str,
+    except: Option<usize>,
+) -> String {
     let trimmed = name.trim();
     if trimmed.is_empty() {
         return "Enter a name.".into();
     }
-    let taken = presets
-        .iter()
-        .enumerate()
-        .any(|(i, p)| except != Some(i) && eq_ignore_case(&p.name, trimmed));
-    if taken {
-        format!("There's already a preset named \"{trimmed}\".")
+    let mut at = 0..;
+    if names.any(|n| at.next() != except && eq_ignore_case(n, trimmed)) {
+        format!("There's already a {kind} named \"{trimmed}\".")
     } else {
         String::new()
     }
