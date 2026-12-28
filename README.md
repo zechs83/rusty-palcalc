@@ -120,7 +120,7 @@ The `data` folder beside the program keeps:
 
 - `settings.json`: Game Settings, search limits, Filters (per world), recent saves, the theme, and "Start here next time".
 - `targets.json`: the dashboard's Target Pals list and its groups.
-- `presets.json`: passive presets. A new copy starts with eleven ready-made ones (Combat Pal, Worker Pal, Mount, and more), which you can change or delete.
+- `presets.json`: passive presets. A new copy starts with 22 ready-made ones in groups (workers, combat, mounts, support, early game), which you can change or delete. **Add Built-in Presets** in the presets window brings back any you don't have, and **Clear All Presets** empties the list.
 - `paths.json`: each Target Pal card's last breeding paths.
 - `log.txt`: a log of what happened. **Help > Export Crash Log** packs it, the files above, and your last two loaded saves into one ZIP to attach to a bug report.
 

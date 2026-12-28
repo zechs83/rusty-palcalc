@@ -9,7 +9,7 @@ import { LoadSave, GameSettingsForm, ExportSaveButton, ExportCsvButton, ExportNo
 import { Filters, SourcePalsPanel, PalChecklist } from "filters.slint";
 import { Target, TargetEditorForm } from "target.slint";
 import { Solve, SolveHelp } from "solve.slint";
-import { MenuRow } from "help_menu.slint";
+import { MoveButton, GroupHeading, DragArea, DropLine, DragLabel } from "groups.slint";
 import { PlacePin } from "places.slint";
 
 // One line of the Target Pals list: a card, or the heading of a group.
@@ -775,38 +775,8 @@ component TreeCanvas inherits Rectangle {
     }
 }
 
-// The ⋮ of a card or a group's heading, with the menu it opens.
-component MoreButton inherits Rectangle {
-    in property <string> label;
-    in property <length> menu-height;
-    button := Button {
-        width: 100%;
-        height: 100%;
-        text: "⋮";
-        label: root.label;
-        clicked => { menu.show(); }
-    }
-    menu := PopupWindow {
-        x: 0;
-        y: root.height + 2px;
-        width: 210px;
-        height: min(root.menu-height, 330px);
-        Rectangle {
-            background: Palette.alternate-background;
-            border-radius: 6px;
-            border-width: 1px;
-            border-color: Palette.border;
-            drop-shadow-blur: 12px;
-            drop-shadow-color: #0008;
-            @children
-        }
-    }
-}
-
 component TargetCard inherits Rectangle {
     in property <TargetCardItem> card;
-    // Since the button went down: letting go then isn't a click.
-    property <bool> was-dragged;
 
     height: box.preferred-height;
     border-radius: 6px;
@@ -816,38 +786,23 @@ component TargetCard inherits Rectangle {
         : Dashboard.dragged >= 0 && Dashboard.drag-over == root.card.group ? Palette.accent-background.transparentize(0.88)
         : transparent;
     opacity: Dashboard.dragged == root.card.index ? 0.5 : 1;
-    area := TouchArea {
+    DragArea {
         mouse-cursor: Dashboard.dragged >= 0 ? grabbing : default;
-        clicked => {
-            if !root.was-dragged { Dashboard.select-card(root.card.index); }
-        }
         // Only sideways into another group, so there's nothing to drag without groups.
-        moved => {
-            if self.pressed && Dashboard.groups.length > 0 {
-                if !root.was-dragged && (abs(self.mouse-x - self.pressed-x) > 8px || abs(self.mouse-y - self.pressed-y) > 8px) {
-                    root.was-dragged = true;
-                    Dashboard.drag-over = -2;
-                    Dashboard.drag-name = root.card.species;
-                    Dashboard.dragged = root.card.index;
-                }
-                Dashboard.drag-x = self.absolute-position.x + self.mouse-x;
-                Dashboard.drag-y = self.absolute-position.y + self.mouse-y;
-            }
+        can-drag: Dashboard.groups.length > 0;
+        picked => { Dashboard.select-card(root.card.index); }
+        drag-started => {
+            Dashboard.drag-over = -2;
+            Dashboard.drag-name = root.card.species;
+            Dashboard.dragged = root.card.index;
         }
-        pointer-event(event) => {
-            if event.kind == PointerEventKind.down {
-                root.was-dragged = false;
-                Dashboard.dragged = -1;
-            }
-            if event.kind == PointerEventKind.cancel {
-                Dashboard.dragged = -1;
-            }
-            if event.kind == PointerEventKind.up && Dashboard.dragged >= 0 {
-                Dashboard.dragged = -1;
-                if Dashboard.drag-over != -2 {
-                    Dashboard.move-card(root.card.index, Dashboard.drag-over);
-                }
-            }
+        drag-moved(x, y) => {
+            Dashboard.drag-x = x;
+            Dashboard.drag-y = y;
+        }
+        drag-ended => { Dashboard.dragged = -1; }
+        dropped => {
+            if Dashboard.drag-over != -2 { Dashboard.move-card(root.card.index, Dashboard.drag-over); }
         }
     }
     box := HorizontalLayout {
@@ -901,34 +856,14 @@ component TargetCard inherits Rectangle {
         VerticalLayout {
             alignment: center;
             spacing: 4px;
-            MoreButton {
+            MoveButton {
                 width: 28px;
                 height: 24px;
-                label: "Move " + root.card.species + " to a group";
-                // A label and rows of 34px. With many groups it scrolls.
-                menu-height: 34px + (Dashboard.groups.length + (root.card.group != -1 ? 2 : 1)) * 34px;
-                ScrollView {
-                    VerticalLayout {
-                        width: 200px;
-                        padding: 6px;
-                        spacing: 2px;
-                        alignment: start;
-                        MutedText { height: 18px; text: "Move to"; }
-                        if root.card.group != -1: MenuRow {
-                            text: "No group";
-                            clicked => { Dashboard.move-card(root.card.index, -1); }
-                        }
-                        for name[i] in Dashboard.groups: MenuRow {
-                            text: name;
-                            enabled: i != root.card.group;
-                            clicked => { Dashboard.move-card(root.card.index, i); }
-                        }
-                        MenuRow {
-                            text: "New group…";
-                            clicked => { Dashboard.new-group(root.card.index); }
-                        }
-                    }
-                }
+                name: root.card.species;
+                group: root.card.group;
+                groups: Dashboard.groups;
+                move-to(group) => { Dashboard.move-card(root.card.index, group); }
+                new-group => { Dashboard.new-group(root.card.index); }
             }
             Button {
                 width: 28px;
@@ -942,86 +877,32 @@ component TargetCard inherits Rectangle {
     }
 }
 
-component GroupHeading inherits Rectangle {
+component TargetGroupHeading inherits GroupHeading {
     in property <TargetCardItem> card;
-    height: 34px;
-    border-radius: 4px;
-    border-width: 1px;
-    border-color: Dashboard.dragged >= 0 && Dashboard.drag-over == root.card.group ? Palette.accent-background : transparent;
-    background: Dashboard.dragged >= 0 && Dashboard.drag-over == root.card.group ? Palette.accent-background.transparentize(0.7)
-        : area.has-hover && root.card.group >= 0 ? Palette.control-background : transparent;
-    accessible-role: button;
-    accessible-enabled: root.card.group >= 0;
-    accessible-label: root.card.species;
-    accessible-expandable: root.card.group >= 0;
-    accessible-expanded: !root.card.collapsed;
-    accessible-action-expand => { Dashboard.toggle-group(root.card.group); }
-    area := TouchArea {
-        clicked => { if root.card.group >= 0 { Dashboard.toggle-group(root.card.group); } }
-        if name.preferred-width > name.width: Tooltip { text: @markdown("\{root.card.species}"); }
-    }
-    HorizontalLayout {
-        padding-left: 6px;
-        padding-right: 6px;
-        spacing: 4px;
-        if root.card.group >= 0: Text {
-            text: root.card.collapsed ? "▸" : "▾";
-            vertical-alignment: center;
-        }
-        // Small, so longer names fit without a wider pane. The count stays when a name is cut.
-        name := Text {
-            text: root.card.species;
-            font-size: 12px;
-            color: root.card.group >= 0 ? Palette.foreground : Theme.muted;
-            font-weight: 600;
-            vertical-alignment: center;
-            overflow: elide;
-        }
-        Text {
-            text: "(" + root.card.count + ")";
-            font-size: 12px;
-            color: Theme.muted;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-        }
-        if root.card.group >= 0: VerticalLayout {
-            alignment: center;
-            // Its own small text: a normal button would take the room of the name.
-            queue := Button {
-                width: 44px;
-                height: 24px;
-                label: "Queue " + root.card.species;
-                enabled: Dashboard.can-queue-all && root.card.count > 0;
-                clicked => { Dashboard.queue-group(root.card.group); }
-                Text {
-                    text: "Queue";
-                    font-size: 11px;
-                    opacity: queue.enabled ? 1 : 0.4;
-                }
-                Tooltip { text: @markdown("Search for every Target Pal in this group, one after another, with the settings as they are now."); }
+    name: root.card.species;
+    group: root.card.group;
+    count: root.card.count;
+    collapsed: root.card.collapsed;
+    drop-here: Dashboard.dragged >= 0 && Dashboard.drag-over == root.card.group;
+    delete-help: "Its Target Pals are kept.";
+    toggle => { Dashboard.toggle-group(root.card.group); }
+    rename => { Dashboard.rename-group(root.card.group); }
+    delete => { Dashboard.delete-group(root.card.group); }
+    if root.card.group >= 0: VerticalLayout {
+        alignment: center;
+        // Its own small text: a normal button would take the room of the name.
+        queue := Button {
+            width: 44px;
+            height: 24px;
+            label: "Queue " + root.card.species;
+            enabled: Dashboard.can-queue-all && root.card.count > 0;
+            clicked => { Dashboard.queue-group(root.card.group); }
+            Text {
+                text: "Queue";
+                font-size: 11px;
+                opacity: queue.enabled ? 1 : 0.4;
             }
-        }
-        if root.card.group >= 0: VerticalLayout {
-            alignment: center;
-            MoreButton {
-                width: 26px;
-                height: 24px;
-                label: "Change " + root.card.species;
-                menu-height: 78px;
-                VerticalLayout {
-                    padding: 6px;
-                    spacing: 2px;
-                    MenuRow {
-                        text: "Rename…";
-                        clicked => { Dashboard.rename-group(root.card.group); }
-                    }
-                    MenuRow {
-                        text: "Delete group";
-                        help: "Its Target Pals are kept.";
-                        clicked => { Dashboard.delete-group(root.card.group); }
-                    }
-                }
-            }
+            Tooltip { text: @markdown("Search for every Target Pal in this group, one after another, with the settings as they are now."); }
         }
     }
 }
@@ -1101,25 +982,21 @@ export component DashboardPage inherits Rectangle {
                             x: 0;
                             width: parent.width + 6px;
                             height: 100%;
-                            for card in Dashboard.cards: VerticalLayout {
-                                // The pointer holds a card over this line.
-                                property <bool> over: Dashboard.dragged >= 0
-                                    && Dashboard.drag-x >= list.absolute-position.x
-                                    && Dashboard.drag-x < list.absolute-position.x + list.width
-                                    && Dashboard.drag-y >= list.absolute-position.y
-                                    && Dashboard.drag-y < list.absolute-position.y + list.height
-                                    && Dashboard.drag-y >= self.absolute-position.y
-                                    && Dashboard.drag-y < self.absolute-position.y + self.height;
-                                changed over => {
-                                    if self.over {
-                                        Dashboard.drag-over = card.group;
-                                        Dashboard.drag-row = card;
-                                    } else if Dashboard.drag-row == card {
-                                        Dashboard.drag-over = -2;
-                                    }
+                            for card in Dashboard.cards: DropLine {
+                                dragging: Dashboard.dragged >= 0;
+                                pointer: { x: Dashboard.drag-x, y: Dashboard.drag-y };
+                                list-at: list.absolute-position;
+                                list-width: list.width;
+                                list-height: list.height;
+                                entered => {
+                                    Dashboard.drag-over = card.group;
+                                    Dashboard.drag-row = card;
+                                }
+                                left => {
+                                    if Dashboard.drag-row == card { Dashboard.drag-over = -2; }
                                 }
                                 padding-right: 12px;
-                                if card.heading: GroupHeading { card: card; }
+                                if card.heading: TargetGroupHeading { card: card; }
                                 if !card.heading: TargetCard { card: card; }
                             }
                         }
@@ -1509,15 +1386,9 @@ export component DashboardPage inherits Rectangle {
         }
     }
 
-    if Dashboard.dragged >= 0: Rectangle {
+    if Dashboard.dragged >= 0: DragLabel {
         x: Dashboard.drag-x - root.absolute-position.x + 12px;
         y: Dashboard.drag-y - root.absolute-position.y + 8px;
-        width: name.preferred-width + 16px;
-        height: 26px;
-        border-radius: 4px;
-        border-width: 1px;
-        border-color: Palette.accent-background;
-        background: Palette.alternate-background;
-        name := Text { text: Dashboard.drag-name; font-weight: 600; }
+        name: Dashboard.drag-name;
     }
 }

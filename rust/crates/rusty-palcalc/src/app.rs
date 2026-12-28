@@ -37,13 +37,13 @@ use std::time::{Duration, Instant};
 use palcalc_app::Grids;
 use palcalc_app::about::{self, AboutContent, AboutLine};
 use palcalc_app::breedable_tool;
+use palcalc_app::builtin_presets::{self, Missing};
 use palcalc_app::combos_tool;
 use palcalc_app::csv_export;
 use palcalc_app::dashboard::{
-    CLOSE_CONFIRM, CLOSE_TITLE, EMPTY_MESSAGE, EMPTY_TITLE, Ended, ListRow, RESET_CONFIRM,
-    RESET_MESSAGE, RESET_TITLE, SEARCH_STOPPED_DELETED, SEARCHING, TargetPalCard, TargetPals,
-    WAITING_CARD, apply_card, card_view, close_message, edited_since, reset_all_settings,
-    species_name,
+    CLOSE_CONFIRM, CLOSE_TITLE, EMPTY_MESSAGE, EMPTY_TITLE, Ended, RESET_CONFIRM, RESET_MESSAGE,
+    RESET_TITLE, SEARCH_STOPPED_DELETED, SEARCHING, TargetPalCard, TargetPals, WAITING_CARD,
+    apply_card, card_view, close_message, edited_since, reset_all_settings, species_name,
 };
 use palcalc_app::files::{DateTime, Store};
 use palcalc_app::filters::{
@@ -51,6 +51,7 @@ use palcalc_app::filters::{
     fresh_tree, has_usable_sources, remember_checked, search_pals, selection, set_container,
     source_pals, summary as filters_summary,
 };
+use palcalc_app::groups::{self, Group, ListRow};
 use palcalc_app::load_save::{
     PalRow, Summary, add_recent, fill_from_detected, filter_rows, is_showing_selected_save,
     list_status, load_button, pal_rows, recent_entry, relabel, save_choices, summary,
@@ -481,6 +482,9 @@ struct Inner {
     queue_model: Rc<VecModel<SharedString>>,
     /// The names of the Target Pal groups.
     group_model: Rc<VecModel<SharedString>>,
+    preset_model: Rc<VecModel<PresetItem>>,
+    /// The names of the groups of presets.
+    preset_group_model: Rc<VecModel<SharedString>>,
     result_model: Rc<VecModel<ResultTableItem>>,
     tree_card_model: Rc<VecModel<TreeCardItem>>,
     /// Ticks the run clock while a search is going.
@@ -496,9 +500,40 @@ struct Inner {
 enum NameAction {
     NewPreset,
     RenamePreset(usize),
-    /// With this card in it, when given.
-    NewGroup(Option<usize>),
-    RenameGroup(usize),
+    /// With this card or preset in it, when given.
+    NewGroup(GroupedList, Option<usize>),
+    RenameGroup(GroupedList, usize),
+}
+
+/// A list sorted into groups.
+#[derive(Clone, Copy, Debug)]
+enum GroupedList {
+    TargetPals,
+    Presets,
+}
+
+impl GroupedList {
+    fn groups(self, s: &State) -> &[Group] {
+        match self {
+            GroupedList::TargetPals => &s.target_pals.groups,
+            GroupedList::Presets => &s.remembered.preset_groups,
+        }
+    }
+
+    fn groups_mut(self, s: &mut State) -> &mut Vec<Group> {
+        match self {
+            GroupedList::TargetPals => &mut s.target_pals.groups,
+            GroupedList::Presets => &mut s.remembered.preset_groups,
+        }
+    }
+
+    /// What its groups call the thing at `index`: a card's id, or a preset's name.
+    fn id(self, s: &State, index: usize) -> Option<String> {
+        match self {
+            GroupedList::TargetPals => s.target_pals.cards.get(index).map(|c| c.id.clone()),
+            GroupedList::Presets => s.remembered.presets.get(index).map(|p| p.name.clone()),
+        }
+    }
 }
 
 impl NameAction {
@@ -508,8 +543,8 @@ impl NameAction {
         match self {
             NameAction::NewPreset => validate_preset_name(presets, name, None),
             NameAction::RenamePreset(i) => validate_preset_name(presets, name, Some(i)),
-            NameAction::NewGroup(_) => s.target_pals.group_name_error(name, None),
-            NameAction::RenameGroup(i) => s.target_pals.group_name_error(name, Some(i)),
+            NameAction::NewGroup(list, _) => groups::name_error(list.groups(s), name, None),
+            NameAction::RenameGroup(list, i) => groups::name_error(list.groups(s), name, Some(i)),
         }
     }
 }
@@ -519,7 +554,9 @@ impl NameAction {
 enum ConfirmAction {
     OverwritePreset(usize),
     DeletePreset(usize),
-    DeleteGroup(usize),
+    DeleteGroup(GroupedList, usize),
+    AddBuiltinPresets,
+    ClearPresets,
     ResetSettings,
     /// Close the program, with searches left.
     Close,
@@ -681,6 +718,8 @@ impl App {
             card_model: Rc::new(VecModel::default()),
             queue_model: Rc::new(VecModel::default()),
             group_model: Rc::new(VecModel::default()),
+            preset_model: Rc::new(VecModel::default()),
+            preset_group_model: Rc::new(VecModel::default()),
             result_model: Rc::new(VecModel::default()),
             tree_card_model: Rc::new(VecModel::default()),
             solve_timer: Timer::default(),
@@ -712,6 +751,9 @@ impl App {
         dashboard.set_cards(ModelRc::from(inner.card_model.clone()));
         dashboard.set_queue(ModelRc::from(inner.queue_model.clone()));
         dashboard.set_groups(ModelRc::from(inner.group_model.clone()));
+        let target = ui.global::<Target>();
+        target.set_presets(ModelRc::from(inner.preset_model.clone()));
+        target.set_preset_groups(ModelRc::from(inner.preset_group_model.clone()));
         dashboard.set_results(ModelRc::from(inner.result_model.clone()));
         dashboard.set_tree_cards(ModelRc::from(inner.tree_card_model.clone()));
         fill_about(&ui);
@@ -875,6 +917,20 @@ fn connect(ui: &MainWindow, inner: &Rc<Inner>) {
     on!(target, on_preset_delete, |me, index| me
         .preset_delete(index));
     on!(target, on_preset_save_new, |me| me.preset_save_new());
+    let presets = GroupedList::Presets;
+    on!(target, on_preset_move, |me, i, group| me
+        .move_to_group(presets, i, group));
+    on!(target, on_preset_new_group, |me, preset| me
+        .new_group(presets, preset));
+    on!(target, on_preset_rename_group, |me, i| me
+        .rename_group(presets, i));
+    on!(target, on_preset_delete_group, |me, i| me
+        .delete_group(presets, i));
+    on!(target, on_preset_toggle_group, |me, i| me
+        .toggle_group(presets, i));
+    on!(target, on_presets_add_builtin, |me| me
+        .presets_add_builtin());
+    on!(target, on_presets_clear, |me| me.presets_clear());
     let dialog = ui.global::<Dialog>();
     on!(dialog, on_name_edited, |me, text| me
         .dialog_name_edited(&text));
@@ -890,12 +946,17 @@ fn connect(ui: &MainWindow, inner: &Rc<Inner>) {
     on!(dashboard, on_delete_card, |me, index| me.delete_card(index));
     on!(dashboard, on_queue_all, |me| me.queue_all());
     on!(dashboard, on_queue_group, |me, i| me.queue_group(i));
+    let cards = GroupedList::TargetPals;
     on!(dashboard, on_move_card, |me, i, group| me
-        .move_card(i, group));
-    on!(dashboard, on_new_group, |me, card| me.new_group(card));
-    on!(dashboard, on_rename_group, |me, i| me.rename_group(i));
-    on!(dashboard, on_delete_group, |me, i| me.delete_group(i));
-    on!(dashboard, on_toggle_group, |me, i| me.toggle_group(i));
+        .move_to_group(cards, i, group));
+    on!(dashboard, on_new_group, |me, card| me
+        .new_group(cards, card));
+    on!(dashboard, on_rename_group, |me, i| me
+        .rename_group(cards, i));
+    on!(dashboard, on_delete_group, |me, i| me
+        .delete_group(cards, i));
+    on!(dashboard, on_toggle_group, |me, i| me
+        .toggle_group(cards, i));
     on!(dashboard, on_queue_move, |me, index, by| me
         .queue_move(index, by));
     on!(dashboard, on_queue_remove, |me, index| me
@@ -2259,6 +2320,55 @@ impl Inner {
         self.push_target();
     }
 
+    fn presets_clear(self: &Rc<Self>) {
+        let mut s = self.state.borrow_mut();
+        let message = match (s.remembered.presets.len(), s.remembered.preset_groups.len()) {
+            (0, 0) => return,
+            (0, _) => "Delete every group?".to_owned(),
+            (1, 0) => "Delete your only preset?".to_owned(),
+            (1, _) => "Delete your only preset and every group?".to_owned(),
+            (n, 0) => format!("Delete all {n} presets?"),
+            (n, _) => format!("Delete all {n} presets and every group?"),
+        };
+        s.dialog = TargetDialog::Confirm {
+            title: "Clear All Presets".into(),
+            message: message + " The ones you made or changed can't be brought back.",
+            label: "Clear All".into(),
+            action: ConfirmAction::ClearPresets,
+        };
+        drop(s);
+        self.push_target();
+    }
+
+    fn presets_add_builtin(self: &Rc<Self>) {
+        let mut s = self.state.borrow_mut();
+        let Missing { presets, retired } = builtin_presets::missing(self.db, &s.remembered.presets);
+        let mut message = match presets.len() {
+            0 => return,
+            1 => "Add 1 built-in preset?".to_owned(),
+            n => format!("Add {n} built-in presets?"),
+        };
+        message += match retired.len() {
+            _ if s.remembered.presets.is_empty() => "",
+            0 => " Your own presets won't change.",
+            _ => {
+                " Your own presets won't change.\n\nThese older built-in ones, which you haven't changed, will be replaced: "
+            }
+        };
+        if !retired.is_empty() {
+            message += &retired.join(", ");
+            message.push('.');
+        }
+        s.dialog = TargetDialog::Confirm {
+            title: "Add Built-in Presets".into(),
+            message,
+            label: "Add".into(),
+            action: ConfirmAction::AddBuiltinPresets,
+        };
+        drop(s);
+        self.push_target();
+    }
+
     fn dialog_name_edited(self: &Rc<Self>, text: &str) {
         if let TargetDialog::Name { text: current, .. } = &mut self.state.borrow_mut().dialog {
             text.clone_into(current);
@@ -2276,22 +2386,25 @@ impl Inner {
                 return;
             }
             match action {
-                NameAction::NewGroup(card) => {
-                    s.target_pals.add_group(&text, card);
+                NameAction::NewGroup(list, member) => {
+                    let member = member.and_then(|i| list.id(&s, i));
+                    groups::add(list.groups_mut(&mut s), &text, member.as_deref());
                     s.dialog = TargetDialog::None;
                     drop(s);
-                    return self.groups_changed();
+                    return self.groups_changed(list);
                 }
-                NameAction::RenameGroup(i) => {
-                    if let Some(group) = s.target_pals.groups.get_mut(i) {
+                NameAction::RenameGroup(list, i) => {
+                    if let Some(group) = list.groups_mut(&mut s).get_mut(i) {
                         text.trim().clone_into(&mut group.name);
                     }
                     s.dialog = TargetDialog::None;
                     drop(s);
-                    return self.groups_changed();
+                    return self.groups_changed(list);
                 }
                 NameAction::RenamePreset(i) => {
+                    let old = GroupedList::Presets.id(&s, i).unwrap_or_default();
                     rename_preset(&mut s.remembered.presets, i, &text);
+                    groups::rename_member(&mut s.remembered.preset_groups, &old, text.trim());
                 }
                 NameAction::NewPreset => {
                     let required = s.target.required_passives(&self.catalogs);
@@ -2314,14 +2427,25 @@ impl Inner {
             action
         };
         match action {
-            ConfirmAction::DeleteGroup(i) => {
+            ConfirmAction::DeleteGroup(list, i) => {
                 let mut s = self.state.borrow_mut();
-                let groups = &mut s.target_pals.groups;
+                let groups = list.groups_mut(&mut s);
                 if i < groups.len() {
                     groups.remove(i);
                 }
                 drop(s);
-                self.groups_changed();
+                self.groups_changed(list);
+            }
+            ConfirmAction::ClearPresets => {
+                let mut s = self.state.borrow_mut();
+                s.remembered.presets.clear();
+                s.remembered.preset_groups.clear();
+                drop(s);
+                self.presets_changed();
+            }
+            ConfirmAction::AddBuiltinPresets => {
+                builtin_presets::add(self.db, &mut self.state.borrow_mut().remembered);
+                self.presets_changed();
             }
             ConfirmAction::OverwritePreset(i) => {
                 let mut s = self.state.borrow_mut();
@@ -2337,7 +2461,8 @@ impl Inner {
             ConfirmAction::DeletePreset(i) => {
                 let mut s = self.state.borrow_mut();
                 if i < s.remembered.presets.len() {
-                    s.remembered.presets.remove(i);
+                    let preset = s.remembered.presets.remove(i);
+                    groups::leave(&mut s.remembered.preset_groups, &preset.name);
                 }
                 drop(s);
                 self.presets_changed();
@@ -2550,56 +2675,65 @@ impl Inner {
         self.push();
     }
 
-    /// Moves a card into a group, by dragging or from its menu; -1 is no group.
-    fn move_card(self: &Rc<Self>, index: i32, group: i32) {
+    /// Moves a card or preset into a group, by dragging or from its menu; -1 is no group.
+    fn move_to_group(self: &Rc<Self>, list: GroupedList, index: i32, group: i32) {
         let Ok(index) = usize::try_from(index) else {
             return;
         };
         let group = usize::try_from(group).ok();
-        let moved = self
-            .state
-            .borrow_mut()
-            .target_pals
-            .move_to_group(index, group);
+        let moved = {
+            let mut s = self.state.borrow_mut();
+            let id = list.id(&s, index);
+            id.is_some_and(|id| groups::move_to(list.groups_mut(&mut s), &id, group))
+        };
         if moved {
-            self.groups_changed();
+            self.groups_changed(list);
         }
     }
 
-    /// Asks for a new group's name. `card` goes into it; -1 for none.
-    fn new_group(self: &Rc<Self>, card: i32) {
+    /// Asks for a new group's name. The card or preset goes into it; -1 for none.
+    fn new_group(self: &Rc<Self>, list: GroupedList, member: i32) {
         self.state.borrow_mut().dialog = TargetDialog::Name {
             title: "New Group Name".into(),
             text: String::new(),
-            action: NameAction::NewGroup(usize::try_from(card).ok()),
+            action: NameAction::NewGroup(list, usize::try_from(member).ok()),
         };
         self.push_target();
     }
 
-    fn rename_group(self: &Rc<Self>, index: i32) {
-        self.with_group(index, |i, name| TargetDialog::Name {
+    fn rename_group(self: &Rc<Self>, list: GroupedList, index: i32) {
+        self.with_group(list, index, |i, name| TargetDialog::Name {
             title: format!("Rename Group '{name}'"),
             text: name.to_owned(),
-            action: NameAction::RenameGroup(i),
+            action: NameAction::RenameGroup(list, i),
         });
     }
 
-    fn delete_group(self: &Rc<Self>, index: i32) {
-        self.with_group(index, |i, name| TargetDialog::Confirm {
+    fn delete_group(self: &Rc<Self>, list: GroupedList, index: i32) {
+        let things = match list {
+            GroupedList::TargetPals => "Target Pals",
+            GroupedList::Presets => "presets",
+        };
+        self.with_group(list, index, |i, name| TargetDialog::Confirm {
             title: format!("Delete group '{name}'?"),
-            message: "Its Target Pals are kept. They go back to the top of the list.".into(),
+            message: format!("Its {things} are kept. They go back to the top of the list."),
             label: "Delete".into(),
-            action: ConfirmAction::DeleteGroup(i),
+            action: ConfirmAction::DeleteGroup(list, i),
         });
     }
 
-    fn with_group(self: &Rc<Self>, index: i32, dialog: impl FnOnce(usize, &str) -> TargetDialog) {
+    fn with_group(
+        self: &Rc<Self>,
+        list: GroupedList,
+        index: i32,
+        dialog: impl FnOnce(usize, &str) -> TargetDialog,
+    ) {
         let Ok(i) = usize::try_from(index) else {
             return;
         };
         {
             let mut s = self.state.borrow_mut();
-            let Some(group) = s.target_pals.groups.get(i) else {
+            let Some(group) = list.groups(&s).get(i) else {
                 return;
             };
             s.dialog = dialog(i, &group.name);
@@ -2607,20 +2741,32 @@ impl Inner {
         self.push_target();
     }
 
-    /// Shows or hides a group's cards.
-    fn toggle_group(self: &Rc<Self>, index: i32) {
-        if let Ok(i) = usize::try_from(index)
-            && let Some(group) = self.state.borrow_mut().target_pals.groups.get_mut(i)
+    /// Shows or hides what's in a group.
+    fn toggle_group(self: &Rc<Self>, list: GroupedList, index: i32) {
         {
-            group.collapsed = !group.collapsed;
+            let mut s = self.state.borrow_mut();
+            // A search in the presets shows every group open.
+            if matches!(list, GroupedList::Presets) && !s.preset_query.trim().is_empty() {
+                return;
+            }
+            if let Ok(i) = usize::try_from(index)
+                && let Some(group) = list.groups_mut(&mut s).get_mut(i)
+            {
+                group.collapsed = !group.collapsed;
+            }
         }
-        self.groups_changed();
+        self.groups_changed(list);
     }
 
-    fn groups_changed(self: &Rc<Self>) {
-        self.mark_targets();
-        self.push_target();
-        self.push_dashboard();
+    fn groups_changed(self: &Rc<Self>, list: GroupedList) {
+        match list {
+            GroupedList::TargetPals => {
+                self.mark_targets();
+                self.push_target();
+                self.push_dashboard();
+            }
+            GroupedList::Presets => self.presets_changed(),
+        }
     }
 
     /// The dashboard's Save section was opened or folded away.
@@ -2739,21 +2885,47 @@ impl Inner {
                 .collect();
             ModelRc::new(VecModel::from(list))
         };
-        t.set_presets(ModelRc::new(VecModel::from(
-            shown
-                .iter()
-                .map(|&i| {
-                    let p = &presets[i];
-                    PresetItem {
-                        index: i as i32,
-                        name: p.name.as_str().into(),
-                        summary: preset_summary(self.db, p).into(),
-                        required: passives(&p.required),
-                        optional: passives(&p.optional),
-                    }
-                })
-                .collect::<Vec<_>>(),
-        )));
+        let searching = !s.preset_query.trim().is_empty();
+        let groups = &s.remembered.preset_groups;
+        let found: Vec<(usize, &str)> = shown
+            .iter()
+            .map(|&i| (i, presets[i].name.as_str()))
+            .collect();
+        let rows = groups::rows(groups, &found, searching);
+        let items = rows.into_iter().map(|row| match row {
+            ListRow::Heading { group, count } => {
+                let shown = group.map(|g| &groups[g]);
+                PresetItem {
+                    index: -1,
+                    heading: true,
+                    group: group_number(group),
+                    name: shown.map_or("No group", |g| g.name.as_str()).into(),
+                    collapsed: !searching && shown.is_some_and(|g| g.collapsed),
+                    count: count as i32,
+                    ..PresetItem::default()
+                }
+            }
+            ListRow::Item { index, group } => {
+                let p = &presets[index];
+                PresetItem {
+                    index: index as i32,
+                    group: group_number(group),
+                    name: p.name.as_str().into(),
+                    summary: preset_summary(self.db, p).into(),
+                    required: passives(&p.required),
+                    optional: passives(&p.optional),
+                    ..PresetItem::default()
+                }
+            }
+        });
+        let items: Vec<PresetItem> = items.collect();
+        let names: Vec<SharedString> = groups.iter().map(|g| g.name.as_str().into()).collect();
+        let missing = builtin_presets::missing(self.db, presets);
+        t.set_can_add_builtin(!missing.presets.is_empty());
+        t.set_can_clear_presets(!presets.is_empty() || !groups.is_empty());
+        drop(s);
+        update_model(&self.preset_model, items);
+        update_model(&self.preset_group_model, names);
     }
 
     /// Why each chosen Target skill can't be used, shown on its closed box. Filters, the
@@ -2869,8 +3041,9 @@ impl Inner {
                 title,
                 message,
                 label,
-                ..
+                action,
             } => {
+                d.set_harmless(matches!(action, ConfirmAction::AddBuiltinPresets));
                 d.set_visible(true);
                 d.set_asking_name(false);
                 d.set_title(title.as_str().into());
@@ -3953,15 +4126,14 @@ impl Inner {
         let s = self.state.borrow();
         let has_path = !s.tree_layout.nodes.is_empty();
         d.set_has_path(has_path);
-        let group_number = |group: Option<usize>| group.map_or(-1, |g| g as i32);
         let cards: Vec<TargetCardItem> = s
             .target_pals
             .rows()
             .into_iter()
             .map(|row| {
                 let (i, group) = match row {
-                    ListRow::Card { index, group } => (index, group),
-                    ListRow::Heading { group, cards } => {
+                    ListRow::Item { index, group } => (index, group),
+                    ListRow::Heading { group, count } => {
                         let shown = group.map(|g| &s.target_pals.groups[g]);
                         return TargetCardItem {
                             index: -1,
@@ -3969,7 +4141,7 @@ impl Inner {
                             group: group_number(group),
                             species: shown.map_or("No group", |g| g.name.as_str()).into(),
                             collapsed: shown.is_some_and(|g| g.collapsed),
-                            count: cards as i32,
+                            count: count as i32,
                             ..TargetCardItem::default()
                         };
                     }
@@ -5431,6 +5603,11 @@ fn fill_about(ui: &MainWindow) {
             .collect::<Vec<_>>(),
     )));
     about.set_license_text(LICENSE_PROGRAM.into());
+}
+
+/// A group as the window counts them: -1 is no group.
+fn group_number(group: Option<usize>) -> i32 {
+    group.map_or(-1, |g| g as i32)
 }
 
 /// Shows `items` in a list: rows that changed are replaced in place when the length is

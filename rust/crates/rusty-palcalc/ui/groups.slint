@@ -1,0 +1,228 @@
+// What the grouped lists share: the Target Pals (dashboard.slint) and the presets window
+// (presets.slint). A line of either is a thing or a group's heading; things are dragged onto
+// a group or moved from their ⋮ menu. -1 is no group. The rules are in palcalc-app's groups
+// module.
+import { ScrollView, Palette } from "std-widgets.slint";
+import { Theme, MutedText, Button } from "widgets.slint";
+import { MenuRow } from "help_menu.slint";
+
+// The ⋮ of a thing or a group's heading, with the menu it opens.
+export component MoreButton inherits Rectangle {
+    in property <string> label;
+    in property <length> menu-height;
+    out property <bool> has-focus: button.has-focus;
+    button := Button {
+        width: 100%;
+        height: 100%;
+        text: "⋮";
+        label: root.label;
+        clicked => { menu.show(); }
+    }
+    menu := PopupWindow {
+        x: 0;
+        y: root.height + 2px;
+        width: 210px;
+        height: min(root.menu-height, 330px);
+        Rectangle {
+            background: Palette.alternate-background;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Palette.border;
+            drop-shadow-blur: 12px;
+            drop-shadow-color: #0008;
+            @children
+        }
+    }
+}
+
+// The ⋮ of a thing in the list: which group to move it to.
+export component MoveButton inherits MoreButton {
+    in property <string> name;
+    in property <int> group;
+    in property <[string]> groups;
+    callback move-to(group: int);
+    callback new-group();
+    label: "Move " + root.name + " to a group";
+    // A label and rows of 34px. With many groups it scrolls.
+    menu-height: 34px + (root.groups.length + (root.group != -1 ? 2 : 1)) * 34px;
+    ScrollView {
+        VerticalLayout {
+            width: 200px;
+            padding: 6px;
+            spacing: 2px;
+            alignment: start;
+            MutedText { height: 18px; text: "Move to"; }
+            if root.group != -1: MenuRow {
+                text: "No group";
+                clicked => { root.move-to(-1); }
+            }
+            for name[i] in root.groups: MenuRow {
+                text: name;
+                enabled: i != root.group;
+                clicked => { root.move-to(i); }
+            }
+            MenuRow {
+                text: "New group…";
+                clicked => { root.new-group(); }
+            }
+        }
+    }
+}
+
+// A group's heading; children go before its ⋮.
+export component GroupHeading inherits Rectangle {
+    in property <string> name;
+    in property <int> group;
+    in property <int> count;
+    in property <bool> collapsed;
+    // Something is being dragged over the group.
+    in property <bool> drop-here;
+    in property <string> delete-help;
+    in property <bool> has-menu: true;
+    callback toggle();
+    callback rename();
+    callback delete();
+    height: 34px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: root.drop-here ? Palette.accent-background : transparent;
+    background: root.drop-here ? Palette.accent-background.transparentize(0.7)
+        : area.has-hover && root.group >= 0 ? Palette.control-background : transparent;
+    accessible-role: button;
+    accessible-enabled: root.group >= 0;
+    accessible-label: root.name;
+    accessible-expandable: root.group >= 0;
+    accessible-expanded: !root.collapsed;
+    accessible-action-expand => { root.toggle(); }
+    area := TouchArea {
+        clicked => { if root.group >= 0 { root.toggle(); } }
+        if title.preferred-width > title.width: Tooltip { text: @markdown("\{root.name}"); }
+    }
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 4px;
+        if root.group >= 0: Text {
+            text: root.collapsed ? "▸" : "▾";
+            vertical-alignment: center;
+        }
+        // Small, so longer names fit without a wider pane. The count stays when a name is cut.
+        title := Text {
+            text: root.name;
+            font-size: 12px;
+            color: root.group >= 0 ? Palette.foreground : Theme.muted;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            text: "(" + root.count + ")";
+            font-size: 12px;
+            color: Theme.muted;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        @children
+        if root.group >= 0 && root.has-menu: VerticalLayout {
+            alignment: center;
+            MoreButton {
+                width: 26px;
+                height: 24px;
+                label: "Change " + root.name;
+                menu-height: 78px;
+                VerticalLayout {
+                    padding: 6px;
+                    spacing: 2px;
+                    MenuRow {
+                        text: "Rename…";
+                        clicked => { root.rename(); }
+                    }
+                    MenuRow {
+                        text: "Delete group";
+                        help: root.delete-help;
+                        clicked => { root.delete(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The mouse on a thing that can be clicked, or dragged onto a group.
+export component DragArea inherits TouchArea {
+    in property <bool> can-drag;
+    callback picked();
+    callback drag-started();
+    // Where the pointer is in the window.
+    callback drag-moved(x: length, y: length);
+    // Let go after dragging.
+    callback dropped();
+    // Not dragging any more, or not yet.
+    callback drag-ended();
+    // Since the button went down: letting go then isn't a click.
+    property <bool> was-dragged;
+    property <bool> dragging;
+    clicked => {
+        if !root.was-dragged { root.picked(); }
+    }
+    moved => {
+        if self.pressed && root.can-drag {
+            if !root.was-dragged && (abs(self.mouse-x - self.pressed-x) > 8px || abs(self.mouse-y - self.pressed-y) > 8px) {
+                root.was-dragged = true;
+                root.dragging = true;
+                root.drag-started();
+            }
+            root.drag-moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+        }
+    }
+    pointer-event(event) => {
+        if event.kind == PointerEventKind.down {
+            root.was-dragged = false;
+            root.dragging = false;
+            root.drag-ended();
+        }
+        if event.kind == PointerEventKind.cancel {
+            root.dragging = false;
+            root.drag-ended();
+        }
+        if event.kind == PointerEventKind.up && root.dragging {
+            root.dragging = false;
+            root.drag-ended();
+            root.dropped();
+        }
+    }
+}
+
+// One line of a list, which says when something is dragged over it.
+export component DropLine inherits VerticalLayout {
+    in property <bool> dragging;
+    in property <Point> pointer;
+    // The part of the window the list shows in.
+    in property <Point> list-at;
+    in property <length> list-width;
+    in property <length> list-height;
+    callback entered();
+    callback left();
+    property <bool> over: root.dragging
+        && root.pointer.x >= root.list-at.x
+        && root.pointer.x < root.list-at.x + root.list-width
+        && root.pointer.y >= root.list-at.y
+        && root.pointer.y < root.list-at.y + root.list-height
+        && root.pointer.y >= self.absolute-position.y
+        && root.pointer.y < self.absolute-position.y + self.height;
+    changed over => {
+        if self.over { root.entered(); } else { root.left(); }
+    }
+}
+
+// The name of what's being dragged, beside the pointer.
+export component DragLabel inherits Rectangle {
+    in property <string> name;
+    width: label.preferred-width + 16px;
+    height: 26px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: Palette.accent-background;
+    background: Palette.alternate-background;
+    label := Text { text: root.name; font-weight: 600; }
+}

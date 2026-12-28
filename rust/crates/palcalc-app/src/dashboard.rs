@@ -9,11 +9,11 @@
 use palcalc_data::{AttackIdx, GameData, Gender, PalIdx, PassiveIdx};
 
 use crate::filters;
+use crate::groups::{self, Group, ListRow};
 use crate::remembered::{
     GameSettingsBoxes, Remembered, SavedTarget, SolverBoxes, SurgeryChoices, TargetGender,
-    TargetGroup,
 };
-use crate::target::{Catalogs, Slot, TargetEditor, passive_name, validate_name};
+use crate::target::{Catalogs, Slot, TargetEditor, passive_name};
 
 /// Empty-tree title on the dashboard (C# `BreedingTreeViewModel.EmptyTitle`).
 pub const EMPTY_TITLE: &str = "No breeding path yet";
@@ -100,21 +100,6 @@ pub struct CardView {
     pub selected: bool,
 }
 
-/// One line of the Target Pals list, top to bottom.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ListRow {
-    /// A group's heading; `None` is the one over the cards in no group, which is only
-    /// there when there are groups.
-    Heading {
-        group: Option<usize>,
-        cards: usize,
-    },
-    Card {
-        index: usize,
-        group: Option<usize>,
-    },
-}
-
 /// The in-memory Target Pals list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TargetPals {
@@ -122,7 +107,7 @@ pub struct TargetPals {
     /// Index of the open card, or none (launch, after New, or an empty list).
     pub selected: Option<usize>,
     /// Cards in none of them come first. The original has no groups.
-    pub groups: Vec<TargetGroup>,
+    pub groups: Vec<Group>,
     next_id: u64,
 }
 
@@ -163,29 +148,14 @@ impl TargetPals {
 
     /// Puts the saved groups back, after [`Self::restore`]. Cards that are gone are left
     /// out, and a card two groups claim stays in the first.
-    pub fn restore_groups(&mut self, saved: &[TargetGroup]) {
-        self.groups.clear();
-        for group in saved {
-            let names = self.groups.iter().map(|g| g.name.as_str());
-            if !validate_name(names, "group", &group.name, None).is_empty() {
-                continue;
-            }
-            let mut cards = group.cards.clone();
-            cards
-                .retain(|id| self.cards.iter().any(|c| c.id == *id) && self.group_of(id).is_none());
-            self.groups.push(TargetGroup {
-                name: group.name.trim().to_owned(),
-                collapsed: group.collapsed,
-                cards,
-            });
-        }
+    pub fn restore_groups(&mut self, saved: &[Group]) {
+        let known = |id: &str| self.cards.iter().any(|c| c.id == id);
+        self.groups = groups::restored(saved, known);
     }
 
     /// The group a card is in.
     pub fn group_of(&self, id: &str) -> Option<usize> {
-        self.groups
-            .iter()
-            .position(|g| g.cards.iter().any(|c| c == id))
+        groups::group_of(&self.groups, id)
     }
 
     /// The cards of one group, or of none, by index.
@@ -197,64 +167,33 @@ impl TargetPals {
 
     /// Every card in the order the list shows them, collapsed groups included.
     pub fn in_shown_order(&self) -> Vec<usize> {
-        let groups = std::iter::once(None).chain((0..self.groups.len()).map(Some));
-        groups.flat_map(|group| self.cards_in(group)).collect()
+        groups::all(&self.groups)
+            .flat_map(|group| self.cards_in(group))
+            .collect()
     }
 
     pub fn rows(&self) -> Vec<ListRow> {
-        let mut rows = Vec::new();
-        for group in std::iter::once(None).chain((0..self.groups.len()).map(Some)) {
-            let cards = self.cards_in(group);
-            if !self.groups.is_empty() {
-                rows.push(ListRow::Heading {
-                    group,
-                    cards: cards.len(),
-                });
-            }
-            if !group.is_some_and(|g| self.groups[g].collapsed) {
-                rows.extend(cards.iter().map(|&index| ListRow::Card { index, group }));
-            }
-        }
-        rows
+        let cards: Vec<(usize, &str)> = self
+            .cards
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (i, c.id.as_str()))
+            .collect();
+        groups::rows(&self.groups, &cards, false)
     }
 
     /// Moves a card into a group, or out of every group. `false` when nothing changed.
     pub fn move_to_group(&mut self, index: usize, group: Option<usize>) -> bool {
-        let Some(id) = self.cards.get(index).map(|c| c.id.clone()) else {
+        let Some(card) = self.cards.get(index) else {
             return false;
         };
-        if self.group_of(&id) == group || group.is_some_and(|g| g >= self.groups.len()) {
-            return false;
-        }
-        self.leave_groups(&id);
-        if let Some(group) = group {
-            self.groups[group].cards.push(id);
-        }
-        true
+        groups::move_to(&mut self.groups, &card.id, group)
     }
 
-    fn leave_groups(&mut self, id: &str) {
-        for group in &mut self.groups {
-            group.cards.retain(|c| c != id);
-        }
-    }
-
-    /// Adds a group at the end, with one card in it when given. The name must have passed
-    /// [`Self::group_name_error`].
+    /// Adds a group at the end, with one card in it when given.
     pub fn add_group(&mut self, name: &str, card: Option<usize>) {
-        self.groups.push(TargetGroup {
-            name: name.trim().to_owned(),
-            ..TargetGroup::default()
-        });
-        if let Some(card) = card {
-            self.move_to_group(card, Some(self.groups.len() - 1));
-        }
-    }
-
-    /// Why a group can't have this name; empty when it can. `except`: the group being renamed.
-    pub fn group_name_error(&self, name: &str, except: Option<usize>) -> String {
-        let names = self.groups.iter().map(|g| g.name.as_str());
-        validate_name(names, "group", name, except)
+        let card = card.and_then(|i| self.cards.get(i));
+        groups::add(&mut self.groups, name, card.map(|c| c.id.as_str()));
     }
 
     /// Cards that still have a species, in list order, for `targets.json`.
@@ -364,7 +303,7 @@ impl TargetPals {
             let near = group.get(p + 1).or_else(|| group.get(p.checked_sub(1)?));
             near.map(|&i| if i > index { i - 1 } else { i })
         });
-        self.leave_groups(&id);
+        groups::leave(&mut self.groups, &id);
         self.cards.remove(index);
         if let Some(sel) = self.selected {
             if sel > index {
@@ -706,8 +645,8 @@ mod tests {
     fn groups_come_after_the_other_cards() {
         let mut list = grouped();
         let (none, combat, workers) = (None, Some(0), Some(1));
-        let card = |index, group| ListRow::Card { index, group };
-        let heading = |group, cards| ListRow::Heading { group, cards };
+        let card = |index, group| ListRow::Item { index, group };
+        let heading = |group, count| ListRow::Heading { group, count };
         assert_eq!(list.in_shown_order(), [0, 3, 1, 4, 2]);
         list.groups[0].collapsed = true;
         let shown = [
@@ -732,7 +671,7 @@ mod tests {
         assert!(
             list.rows()
                 .iter()
-                .all(|r| matches!(r, ListRow::Card { .. }))
+                .all(|r| matches!(r, ListRow::Item { .. }))
         );
     }
 
@@ -740,11 +679,11 @@ mod tests {
     fn group_names_differ() {
         let list = grouped();
         assert_eq!(list.groups[0].name, "Combat");
-        assert!(!list.group_name_error(" ", None).is_empty());
-        assert!(!list.group_name_error("combat", None).is_empty());
-        assert!(list.group_name_error("combat", Some(0)).is_empty());
-        assert!(!list.group_name_error("combat", Some(1)).is_empty());
-        assert!(list.group_name_error("Mounts", None).is_empty());
+        assert!(!groups::name_error(&list.groups, " ", None).is_empty());
+        assert!(!groups::name_error(&list.groups, "combat", None).is_empty());
+        assert!(groups::name_error(&list.groups, "combat", Some(0)).is_empty());
+        assert!(!groups::name_error(&list.groups, "combat", Some(1)).is_empty());
+        assert!(groups::name_error(&list.groups, "Mounts", None).is_empty());
     }
 
     #[test]
@@ -757,7 +696,7 @@ mod tests {
             assert_eq!(list.selected_card().unwrap().id, opens, "{delete}");
             assert_eq!(list.in_shown_order().len(), 4);
             assert_eq!(
-                list.groups.iter().map(|g| g.cards.len()).sum::<usize>(),
+                list.groups.iter().map(|g| g.members.len()).sum::<usize>(),
                 if delete == 0 || delete == 3 { 3 } else { 2 }
             );
         }
@@ -766,10 +705,10 @@ mod tests {
     #[test]
     fn damaged_groups_are_put_right() {
         let mut list = grouped();
-        let group = |name: &str, cards: &[&str]| TargetGroup {
+        let group = |name: &str, cards: &[&str]| Group {
             name: name.into(),
             collapsed: true,
-            cards: cards.iter().map(|&c| c.into()).collect(),
+            members: cards.iter().map(|&c| c.into()).collect(),
         };
         list.restore_groups(&[
             group(" Combat", &["b", "gone"]),

@@ -27,6 +27,7 @@
 //!   the window;
 //! - the Breeding Dashboard & Tree workspace ([`dashboard`], `tests/dashboard_parity.rs`):
 //!   Target Pals cards, their labels, Reset All Settings, and Start here next time;
+//! - named groups for the Target Pals and the presets ([`groups`]);
 //! - the breeding tree ([`tree`], `tests/tree_parity.rs`): cards, connectors, and zoom;
 //! - the About overlay's credits and the license titles ([`about`]);
 //! - Export Save CSV ([`csv_export`], `tests/csv_export_parity.rs`) and Export Save
@@ -46,6 +47,7 @@ pub mod english;
 pub mod files;
 pub mod filters;
 pub mod fuzzy;
+pub mod groups;
 pub mod json;
 pub mod load_save;
 pub mod location;

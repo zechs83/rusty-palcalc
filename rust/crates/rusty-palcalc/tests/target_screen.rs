@@ -19,7 +19,7 @@ use common::{open, world};
 use palcalc_app::target::{Catalogs, picker_matches};
 use palcalc_data::GameData;
 use rusty_palcalc::headless::{self, Screen};
-use rusty_palcalc::{Dialog, LoadSave, Nav, PassiveSearch, Target};
+use rusty_palcalc::{Dialog, LoadSave, Nav, PassiveSearch, PresetItem, Target};
 use slint::{ComponentHandle, Model};
 
 #[test]
@@ -366,33 +366,37 @@ fn target_tab() {
     );
     assert_eq!(t.get_required_warnings().row_data(1).unwrap(), "");
 
-    // A new copy lists the built-in presets, in name order, without writing a file.
-    let names = |t: &Target| -> Vec<String> {
-        (0..t.get_presets().row_count())
-            .map(|i| t.get_presets().row_data(i).unwrap().name.to_string())
-            .collect()
+    // A new copy lists the built-in presets without writing a file. (presets_screen.rs
+    // checks their groups.)
+    let presets = |t: &Target| -> Vec<PresetItem> {
+        let rows = t.get_presets();
+        rows.iter().filter(|p| !p.heading).collect()
     };
-    let builtin = palcalc_app::builtin_presets::BUILTIN_PRESETS;
+    let names =
+        |t: &Target| -> Vec<String> { presets(t).iter().map(|p| p.name.to_string()).collect() };
+    let builtin: Vec<_> = palcalc_app::builtin_presets::BUILTIN_PRESETS
+        .iter()
+        .flat_map(|(_, presets)| presets.iter())
+        .collect();
     assert_eq!(names(&t).len(), builtin.len());
-    assert_eq!(names(&t)[0], "Combat Pal");
     assert!(!data.join("presets.json").exists());
     // The presets window: opens fresh, searches preset and passive names, stays open
     // behind the name box, and closes with Escape.
     t.invoke_presets_show();
     assert!(t.get_presets_open());
     screen.advance(100);
-    screen.type_text("vampiric");
+    screen.type_text("work slave");
     assert_eq!(
         names(&t),
-        ["Night Shift Worker", "Rancher"],
+        ["Fastest Worker", "Starter Worker"],
         "found by their passive"
     );
-    let night = t.get_presets().row_data(0).unwrap();
-    assert_eq!(night.required.row_count(), 4);
-    assert_eq!(night.optional.row_count(), 0);
-    t.invoke_preset_rename(night.index);
+    let worker = &presets(&t)[0];
+    assert_eq!(worker.required.row_count(), 4);
+    assert_eq!(worker.optional.row_count(), 0);
+    t.invoke_preset_rename(worker.index);
     assert!(d.get_visible() && t.get_presets_open());
-    assert_eq!(d.get_title(), "Rename Preset 'Night Shift Worker'");
+    assert_eq!(d.get_title(), "Rename Preset 'Fastest Worker'");
     d.invoke_cancel();
     // Escape cancels only the box on top. After a name box, which had the focus, it still
     // closes the window.
@@ -433,7 +437,7 @@ fn target_tab() {
     assert!(!d.get_visible() && t.get_presets_open());
     // Tab goes from the search to the first preset, and Enter uses it.
     screen.advance(100);
-    screen.type_text("vampiric");
+    screen.type_text("work slave");
     screen.advance(100);
     t.invoke_reset();
     screen.press_tab();
@@ -441,11 +445,11 @@ fn target_tab() {
     assert!(!t.get_presets_open(), "Enter uses the preset");
     assert_ne!(t.get_required_queries().row_data(0).unwrap(), "");
     // Tab never leaves the window: Escape closes it after any number of them. Two presets
-    // make a lap of about a dozen.
-    for tabs in 1..=14 {
+    // make a lap of about twenty.
+    for tabs in 1..=22 {
         t.invoke_presets_show();
         screen.advance(100);
-        screen.type_text("vampiric");
+        t.invoke_preset_searched("work slave".into());
         screen.advance(100);
         for _ in 0..tabs {
             screen.press_tab();
@@ -468,14 +472,16 @@ fn target_tab() {
     // Applying one fills the four required boxes.
     t.invoke_reset();
     t.invoke_species_picked(lamball);
-    t.invoke_preset_apply(0);
+    let fighter = presets(&t).into_iter().find(|p| p.name == "Damage Dealer");
+    t.invoke_preset_apply(fighter.unwrap().index);
     let db = palcalc_data::GameData::embedded();
-    for (slot, internal) in builtin[0].1.iter().enumerate() {
+    let (_, passives) = builtin.iter().find(|p| p.0 == "Damage Dealer").unwrap();
+    for (slot, internal) in passives.iter().enumerate() {
         let skill = db.passive_by_internal_name(internal).unwrap();
         assert_eq!(
             t.get_required_queries().row_data(slot).unwrap(),
             db.passive(skill).name,
-            "Combat Pal slot {slot}"
+            "Damage Dealer slot {slot}"
         );
     }
 
@@ -492,10 +498,11 @@ fn target_tab() {
     d.invoke_save();
     assert!(!d.get_visible());
     assert_eq!(names(&t).len(), builtin.len() + 1);
-    let workers = names(&t).iter().position(|n| n == "Workers").unwrap() as i32;
+    let workers = presets(&t).into_iter().find(|p| p.name == "Workers");
+    let workers = workers.unwrap().index;
     // Saving writes the built-in presets too, so they stay ordinary presets.
     let saved = std::fs::read_to_string(data.join("presets.json")).unwrap();
-    assert!(saved.contains("Combat Pal") && saved.contains("Workers"));
+    assert!(saved.contains("Damage Dealer") && saved.contains("Workers"));
 
     t.invoke_reset();
     t.invoke_preset_apply(workers);

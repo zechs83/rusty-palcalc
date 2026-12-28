@@ -10,6 +10,9 @@ What changed in each version of Rusty PalCalc, newest first.
 
 ## Unreleased
 
+- **Groups for your Passive Skill Presets**, which work like the Target Pals groups. Make one with New Group in the Presets window, then drag presets onto it or use the ⋮ on a preset. Each group can be collapsed, renamed and deleted (its presets are kept).
+- **22 built-in presets** instead of 11, sorted into Workers, Combat, Mounts, Support and Early Game. If you already have a preset list, **Add Built-in Presets** in the Presets window adds the ones you don't have. It asks first, lists the old built-in ones it will replace, and leaves the ones you made or changed alone.
+- **Clear All Presets** in the Presets window empties the list, so you can start your own.
 - **When a save can't be loaded because of one bad file, the message now names that file** and says what to do about it. The same goes for a backup copy of a player's files left in the Players folder.
 - Fixed Max days letting slower paths through when the Target Pal needs a certain gender.
 

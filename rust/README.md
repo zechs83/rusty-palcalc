@@ -90,7 +90,9 @@ The Rust code copies the C# engine closely, including some odd behavior, so test
 - **Same-species parents** can be listed in either order. C# orders them by a per-launch hash.
 - **Element names.** C# leaves element English names empty (a constructor parameter name doesn't match the JSON field). Rust reads them, so attack details show the element.
 - **Attack search.** The Target attack pickers also list attacks whose element matches the search ("fire"). The original searches attack names only.
-- **Built-in presets.** With no `data/presets.json` yet, the Target editor lists eleven ready-made passive presets (`palcalc-app/src/builtin_presets.rs`). The original starts with none.
+- **Built-in presets.** With no `data/presets.json` yet, the presets window lists 22 ready-made passive presets (`palcalc-app/src/builtin_presets.rs`). The original starts with none. Add Built-in Presets adds the ones a list doesn't have, and replaces the never-changed ones from versions up to 0.1.0-beta.8.
+- **Clear All Presets.** Empties the list, groups too. An empty list is saved, so the built-in ones don't come back by themselves.
+- **Preset groups.** The original's list has none. They work like the Target Pal groups below (`palcalc-app/src/groups.rs`, `ui/groups.slint`) and are saved in `presets.json` under `groups`, by the presets' names.
 - **Breeding tree.** Laid out as in the original (a card per use of a Pal, each parent one column left of its child), plus a "Used 3×" tag on a Pal that appears more than once, which the original doesn't show. Hovering a card's picture or name shows the Paldex number, also not in the original.
 - **Missing save files.** Load save lists Detected Players and the Global Palbox as the original's save page does, and also warns (on Load save and in the dashboard's Save pane) when a player's file is missing, since their Dimensional Pal Storage can't be read. The original only shows "Not found".
 - **Already-owned hint.** When the fastest result is an owned Pal and there are others, an amber note points at them and the results list is highlighted briefly when the search finishes. The original has no such hint.
