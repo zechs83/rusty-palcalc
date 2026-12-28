@@ -3,6 +3,7 @@
 // fills LoadSave (src/app.rs) from palcalc-app's load_save module; the dashboard
 // shows the same Game Settings through the same global.
 import { CheckBox, ListView, ScrollView, ProgressIndicator, Palette } from "std-widgets.slint";
+import { Inspector } from "inspector.slint";
 import { Theme, MutedText, InvalidText, Card, ErrorBox, ExpanderHeader, SaveDropDown, SaveChoiceItem, Button, LineEdit } from "widgets.slint";
 
 // The help text shown on hover.
@@ -59,6 +60,8 @@ export global LoadSave {
     in property <bool> loading;
     in property <string> error;
     in property <bool> has-save;
+    // It's a blank save: only the Pals the user added.
+    in property <bool> blank;
     in property <string> world-name;
     in property <string> detail-line;
     in property <string> counts-line;
@@ -86,6 +89,8 @@ export global LoadSave {
     callback choose(index: int);
     callback browse();
     callback load();
+    callback new-blank-save();
+    callback remove-blank-save();
     callback export-csv();
     callback export-save();
     // A Game Settings box changed: 0 breeding, 1 incubation, 2 Palbox width, 3 height.
@@ -354,6 +359,21 @@ export component LoadSavePage inherits Rectangle {
                 }
             }
 
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                MutedText {
+                    text: "Can't get a copy of your save, such as on a console?";
+                    vertical-alignment: center;
+                }
+                Button {
+                    text: "New Blank Save…";
+                    enabled: LoadSave.can-browse;
+                    clicked => { LoadSave.new-blank-save(); }
+                    Tooltip { text: @markdown("An empty save that you add your Pals to by hand."); }
+                }
+            }
+
             if LoadSave.settings-notice != "": InvalidText {
                 text: LoadSave.settings-notice;
             }
@@ -380,7 +400,39 @@ export component LoadSavePage inherits Rectangle {
                 if LoadSave.error != "": ErrorBox {
                     text: LoadSave.error;
                 }
-                if LoadSave.has-save: Card {
+                if LoadSave.has-save && LoadSave.blank: Card {
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 4px;
+                        Text {
+                            text: LoadSave.world-name;
+                            font-size: 18px;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                        }
+                        MutedText { text: "Blank save"; }
+                        Text { text: LoadSave.counts-line; }
+                        MutedText {
+                            text: "Add your Pals in the Save Inspector: make a custom container, then click + in it. Searches can then use them.";
+                        }
+                        HorizontalLayout {
+                            padding-top: 8px;
+                            spacing: 12px;
+                            alignment: start;
+                            Button {
+                                text: "Add Pals…";
+                                primary: true;
+                                clicked => { Inspector.open(); }
+                            }
+                            Button {
+                                text: "Remove Blank Save…";
+                                enabled: LoadSave.can-browse;
+                                clicked => { LoadSave.remove-blank-save(); }
+                            }
+                        }
+                    }
+                }
+                if LoadSave.has-save && !LoadSave.blank: Card {
                     VerticalLayout {
                         padding: 16px;
                         spacing: 4px;
@@ -426,7 +478,7 @@ export component LoadSavePage inherits Rectangle {
                 horizontal-alignment: center;
             }
 
-            if LoadSave.has-save: VerticalLayout {
+            if LoadSave.has-save && !LoadSave.blank: VerticalLayout {
                 spacing: 8px;
                 LineEdit {
                     text <=> LoadSave.search;

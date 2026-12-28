@@ -67,7 +67,7 @@ Not everything in the original is here yet. PalCalc by Tyler Camp is still the s
 - **Find All Breedable:** in the Tools menu, see every Pal you can breed from the ones you own and how many steps each takes.
 - **Combos By Child:** also in the Tools menu, pick a Pal to see every pair of parents that breeds it and which of them you own.
 - **Save Inspector:** also in the Tools menu, look through every container in your save, and search all of its Pals by passives, attacks and IVs.
-- **Custom Pals:** add Pals that aren't in your save, and use them in searches like your own.
+- **Custom Pals:** add Pals that aren't in your save, and use them in searches like your own. No save file at all, such as on a console? Start from a blank save.
 - **Extras:** export a save's Pals to a spreadsheet (CSV), export the save itself as a ZIP, search passives by name or description, and export a crash log for bug reports.
 
 ## Download
