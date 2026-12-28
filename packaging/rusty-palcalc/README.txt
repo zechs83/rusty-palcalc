@@ -34,7 +34,8 @@ and never changes them, but keep backups anyway. The exact terms are in
 sections 15 and 16 of GPL-3.0.txt.
 
 Rusty PalCalc is not affiliated with Palworld or Pocket Pair, Inc. All
-Palworld assets, including the Pal portraits, are owned by Pocket Pair, Inc.
+Palworld assets, including the Pal portraits and the world map, are owned by
+Pocket Pair, Inc.
 
 Licenses
 --------

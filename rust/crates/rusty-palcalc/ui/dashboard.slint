@@ -10,6 +10,7 @@ import { Filters, SourcePalsPanel, PalChecklist } from "filters.slint";
 import { Target, TargetEditorForm } from "target.slint";
 import { Solve, SolveHelp } from "solve.slint";
 import { MenuRow } from "help_menu.slint";
+import { PlacePin } from "places.slint";
 
 // One line of the Target Pals list: a card, or the heading of a group.
 export struct TargetCardItem {
@@ -74,6 +75,8 @@ export struct TreeCardItem {
     detail: string,
     // Its detail is a time that can be explained.
     timed: bool,
+    // It has a pin that opens the Pal Location window.
+    placed: bool,
     iv-hp: string,
     iv-attack: string,
     iv-defense: string,
@@ -127,8 +130,8 @@ export global Dashboard {
     // The pointer is over a completion circle: show the regular pointer, since a click
     // there ticks the card instead of dragging the tree.
     in property <bool> tree-over-check;
-    // The pointer is over a card's time, which can be clicked.
-    in property <bool> tree-over-time;
+    // The pointer is over a card's time or pin, which can be clicked.
+    in property <bool> tree-over-link;
 
     // The Pal being searched for, or empty; then the searches after it.
     in property <string> queue-running;
@@ -391,11 +394,11 @@ component TreeCardView inherits Rectangle {
                 horizontal-stretch: 1;
                 spacing: 1px * root.zoom;
                 alignment: start;
-                // The title row keeps clear of the completion circle in the corner.
+                // The title row keeps clear of the completion circle or pin in the corner.
                 HorizontalLayout {
                     spacing: 4px * root.zoom;
                     alignment: start;
-                    padding-right: card.checkable ? 18px * root.zoom : 0px;
+                    padding-right: card.checkable || card.placed ? 18px * root.zoom : 0px;
                     Text {
                         text: card.title;
                         font-size: 14px * root.zoom;
@@ -584,6 +587,14 @@ component TreeCardView inherits Rectangle {
         }
     }
 
+    // (tree::pin_rect)
+    if card.placed: PlacePin {
+        x: parent.width - 24px * root.zoom;
+        y: 8px * root.zoom;
+        width: 16px * root.zoom;
+        height: 16px * root.zoom;
+    }
+
     if card.checkable: Rectangle {
         x: parent.width - 24px * root.zoom;
         y: 8px * root.zoom;
@@ -658,7 +669,7 @@ component TreeCanvas inherits Rectangle {
     }
 
     TouchArea {
-        mouse-cursor: Dashboard.tree-over-time && !root.dragging ? MouseCursor.pointer
+        mouse-cursor: Dashboard.tree-over-link && !root.dragging ? MouseCursor.pointer
             : root.checking || (!self.pressed && Dashboard.tree-over-check) ? MouseCursor.default
             : self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
         pointer-event(event) => {

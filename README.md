@@ -50,7 +50,7 @@ Not everything in the original is here yet. PalCalc by Tyler Camp is still the s
 - **Breeds from what you own:** choose which guilds, players, and storage to use, and whether wild Pals, bred Pals, surgery, gender reversers, and Special Cakes are allowed.
 - **Targets passives, IVs, and attacks:** up to 4 required and 4 optional passives, minimum IVs, and attack skills, with ready-made passive presets.
 - **Ranks the plans** by time, with the steps, cakes, and gold each one costs.
-- **Draws the breeding tree**, with where to find each Pal and a circle to tick off each step as you go.
+- **Draws the breeding tree**, with where to find each Pal and a circle to tick off each step as you go. Click a Pal's pin to see its slot, and its base on the world map.
 - **Two ways to work:** step-by-step tabs for a first search, and a Breeding Dashboard with everything on one screen.
 - **Portable:** everything it keeps stays in a `data` folder beside the program. Nothing is installed.
 - **Find All Breedable:** in the Tools menu, see every Pal you can breed from the ones you own and how many steps each takes.
@@ -150,7 +150,7 @@ The Rust workspace, its crates, and the test commands are described in [rust/REA
 
 Rusty PalCalc is free software, provided as is, with no warranty of any kind. You use it at your own risk. The authors aren't liable for any damage or loss from using it, including lost or damaged save files. It only reads your saves and never changes them, but keep backups anyway. The exact terms are in sections 15 and 16 of the [GPL-3.0](COPYING).
 
-Rusty PalCalc is an independent project and is not affiliated with Palworld or Pocket Pair, Inc. The Palworld artwork and names, including the Pal portraits, belong to Pocket Pair, Inc. and aren't covered by the GPL. If you share or change this program, that license gives you no rights to them.
+Rusty PalCalc is an independent project and is not affiliated with Palworld or Pocket Pair, Inc. The Palworld artwork and names, including the Pal portraits and the world map, belong to Pocket Pair, Inc. and aren't covered by the GPL. If you share or change this program, that license gives you no rights to them.
 
 ## License
 

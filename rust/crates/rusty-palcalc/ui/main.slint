@@ -12,10 +12,11 @@ import { PassiveSearch, PassiveSearchOverlay, PassiveSearchRow } from "passive_s
 import { About, AboutOverlay, LicensesOverlay, AboutLineItem, AboutPartItem, AboutTranslationItem, LicenseItem } from "about.slint";
 import { HelpMenu, HelpButton, CrashLogNotice } from "help_menu.slint";
 import { StepTime, StepTimeOverlay } from "step_time.slint";
+import { Places, PlacesOverlay, PalPlaceItem, MapPinItem } from "places.slint";
 import { Updates, UpdatesOverlay } from "updates.slint";
 import { Tools, ToolsButton, ToolOverlay, ToolPalItem, BreedableCardItem, ComboParentItem, ComboCardItem, ToolGroupItem } from "tools.slint";
 
-export { LoadSave, Help, Filters, Target, Dialog, Solve, Dashboard, About, PassiveSearch, HelpMenu, Tools, Updates, StepTime }
+export { LoadSave, Help, Filters, Target, Dialog, Solve, Dashboard, About, PassiveSearch, HelpMenu, Tools, Updates, StepTime, Places }
 export { ToolPalItem, BreedableCardItem, ComboParentItem, ComboCardItem, ToolGroupItem }
 export { PassiveSearchRow }
 export { AboutLineItem, AboutPartItem, AboutTranslationItem, LicenseItem }
@@ -198,6 +199,7 @@ export component MainWindow inherits Window {
     if Target.presets-open: PresetsOverlay { }
     if Tools.visible: ToolOverlay { }
     if StepTime.visible: StepTimeOverlay { }
+    if Places.visible: PlacesOverlay { }
     if Updates.visible: UpdatesOverlay { }
 
     if Dialog.visible: Rectangle {

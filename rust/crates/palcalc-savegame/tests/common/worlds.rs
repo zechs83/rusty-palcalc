@@ -539,31 +539,58 @@ fn full_files(name: &str, n: &Names) -> Files {
 /// A packed `Level.sav` for the breeding tools, not one of [`files`]: a male and a female
 /// Pal of two species, which the other worlds don't have (their Pals have no gender).
 pub fn couple_level(male: &str, female: &str) -> Vec<u8> {
-    let with_gender = |species: &str, instance: u8, slot: i32, gender: &'static str| -> Record {
-        let species = species.to_owned();
-        (
-            0,
-            instance,
-            Box::new(move |w: &mut W| {
-                pal(w, &species, 70, slot, None, &[]);
-                w.enumeration("Gender", "EPalGenderType", gender);
-            }),
-        )
-    };
+    couple(male, female, false)
+}
+
+/// The same couple, with the male at a base and the female in a container of a
+/// base the save doesn't have.
+pub fn couple_at_base_level(male: &str, female: &str) -> Vec<u8> {
+    couple(male, female, true)
+}
+
+fn couple(male: &str, female: &str, at_base: bool) -> Vec<u8> {
+    let with_gender =
+        |species: &str, instance: u8, container: u8, slot: i32, gender: &'static str| -> Record {
+            let species = species.to_owned();
+            (
+                0,
+                instance,
+                Box::new(move |w: &mut W| {
+                    pal(w, &species, container, slot, None, &[]);
+                    w.enumeration("Gender", "EPalGenderType", gender);
+                }),
+            )
+        };
+    let males = if at_base { 60 } else { 70 };
+    let mut containers: Vec<Container> = vec![(
+        70,
+        Some(960),
+        vec![(Some((0, 11)), Some(0)), (Some((0, 12)), Some(1))],
+    )];
+    if at_base {
+        containers[0].2.remove(0);
+        containers.push((60, Some(50), vec![(Some((0, 11)), Some(6))]));
+    }
     pack(
         &World {
             records: vec![
-                with_gender(male, 11, 0, "EPalGenderType::Male"),
-                with_gender(female, 12, 1, "EPalGenderType::Female"),
+                with_gender(
+                    male,
+                    11,
+                    males,
+                    if at_base { 6 } else { 0 },
+                    "EPalGenderType::Male",
+                ),
+                with_gender(female, 12, 70, 1, "EPalGenderType::Female"),
                 player_record(4, 10, "Only"),
             ],
-            containers: vec![(
-                70,
-                Some(960),
-                vec![(Some((0, 11)), Some(0)), (Some((0, 12)), Some(1))],
-            )],
+            containers,
             groups: vec![],
-            bases: vec![],
+            bases: if at_base {
+                vec![(110, base_camp_block(110, 140, 190), Some(worker_block(60)))]
+            } else {
+                vec![]
+            },
             map_objects: vec![],
         }
         .level(),

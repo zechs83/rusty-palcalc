@@ -75,11 +75,11 @@ PERFORMANCE OF THIS SOFTWARE.
 ===============================================================================
 2. Palworld assets
 ===============================================================================
-The Pal portraits, the passive skill rank icons and background pattern, and
-the names and details of Pals, passive skills, and attacks, come from
-Palworld and are owned by Pocket Pair, Inc. They are included as in the
-original PalCalc. They aren't covered by the GPL: if you share or change this
-program, that license gives you no rights to them.
+The Pal portraits, the world map and its camp icon, the passive skill rank
+icons and background pattern, and the names and details of Pals, passive
+skills, and attacks, come from Palworld and are owned by Pocket Pair, Inc.
+They are included as in the original PalCalc. They aren't covered by the GPL:
+if you share or change this program, that license gives you no rights to them.
 Rusty PalCalc is an independent project and is not affiliated with Palworld
 or Pocket Pair, Inc.
 

@@ -118,6 +118,8 @@ pub struct TreeNode {
     pub gold_cost: i32,
     /// Bred, wild, and surgery cards can be marked done. Owned cards cannot.
     pub checkable: bool,
+    /// It shows Pals from the save, so its pin opens the Pal Location window.
+    pub placed: bool,
     /// Unzoomed Y of the first passive pill, from the top of the card.
     pub pills_top: f64,
     /// A combined owned card's male and female Pals, shown side by side under the
@@ -827,15 +829,21 @@ pub fn complete_ids(layout: &TreeLayout, checked: &HashSet<i32>) -> HashSet<i32>
 
 /// Where the completion circle sits on a checkable card, in tree pixels.
 pub fn check_rect(node: &TreeNode) -> Option<(f64, f64, f64, f64)> {
-    if !node.checkable {
-        return None;
-    }
-    Some((
+    node.checkable.then(|| corner_rect(node))
+}
+
+/// Where an owned card's pin sits: the corner that other cards have their circle in.
+pub fn pin_rect(node: &TreeNode) -> Option<(f64, f64, f64, f64)> {
+    node.placed.then(|| corner_rect(node))
+}
+
+fn corner_rect(node: &TreeNode) -> (f64, f64, f64, f64) {
+    (
         node.x + node.width - CHECK_INSET - CHECK_SIZE,
         node.y + CHECK_INSET,
         CHECK_SIZE,
         CHECK_SIZE,
-    ))
+    )
 }
 
 /// Where one passive pill sits, in tree pixels. The card draws its pills at exactly
@@ -894,6 +902,15 @@ pub fn hit_time(layout: &TreeLayout, x: f64, y: f64) -> Option<&TreeNode> {
     contains(time_rect(node)?, x, y).then_some(node)
 }
 
+/// The card whose pin is under this tree point.
+pub fn hit_pin(layout: &TreeLayout, x: f64, y: f64) -> Option<&TreeNode> {
+    let node = hit_card(layout, x, y)?;
+    contains(pin_rect(node)?, x, y).then_some(node)
+}
+
+/// Hover text for a card's pin.
+pub const PIN_TIP: &str = "See where this Pal is.";
+
 /// Hover text for a card's time.
 pub const TIME_TIP: &str = "Click to see where this time comes from.";
 
@@ -927,14 +944,16 @@ pub fn portrait_and_title_rects(node: &TreeNode) -> [(f64, f64, f64, f64); 2] {
 }
 
 /// The Paldex text under this tree point, if the pointer is on a card's picture or
-/// title. The completion circle in the corner isn't part of the title.
+/// title. The circle or pin in the corner isn't part of the title.
 pub fn hit_dex(layout: &TreeLayout, x: f64, y: f64) -> Option<&str> {
     let node = hit_card(layout, x, y)?;
-    let on_circle = check_rect(node).is_some_and(|rect| contains(rect, x, y));
+    let on_corner = check_rect(node)
+        .or_else(|| pin_rect(node))
+        .is_some_and(|rect| contains(rect, x, y));
     let on_header = portrait_and_title_rects(node)
         .iter()
         .any(|rect| contains(*rect, x, y));
-    (on_header && !on_circle && !node.dex_text.is_empty()).then_some(node.dex_text.as_str())
+    (on_header && !on_corner && !node.dex_text.is_empty()).then_some(node.dex_text.as_str())
 }
 
 /// Unzoomed Y of the passive pills, from the card's top. The card places its pills
@@ -1078,6 +1097,8 @@ fn describe(step: usize, input: &TreeInput<'_>, is_target: bool, attacks: &[Stri
             source,
             TreeSource::Wild | TreeSource::Bred | TreeSource::Surgery
         ),
+        // (a card whose Pal is missing has no place to show)
+        placed: owned.is_some() || pair_found(step, input),
         pills_top: pill_y,
         pair,
         uses: 1,
@@ -1120,6 +1141,15 @@ fn resolve<'a>(i: usize, input: &'a TreeInput<'_>) -> (Option<&'a Step>, Option<
         _ => None,
     };
     (Some(step), owned)
+}
+
+/// Whether this is a combined owned card with at least one Pal the list still has.
+fn pair_found(step: Option<&Step>, input: &TreeInput<'_>) -> bool {
+    matches!(
+        step.map(|s| &s.kind),
+        Some(StepKind::CompositeOwned { male, female })
+            if [male, female].iter().any(|side| input.ctx.pals.get(side.source).is_some())
+    )
 }
 
 /// The male and female Pals of a combined owned card, or nothing for other cards.
@@ -1614,6 +1644,7 @@ fn empty_node() -> TreeNode {
         is_target: false,
         gold_cost: 0,
         checkable: false,
+        placed: false,
         pills_top: 0.0,
     }
 }

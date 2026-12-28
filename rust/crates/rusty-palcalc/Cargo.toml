@@ -29,7 +29,8 @@ slint = { version = "1.19.1", default-features = false, features = [
     "software-renderer-systemfonts",
     "accessibility",
 ] }
-image = { version = "0.25", default-features = false, features = ["png"] }
+# Reads the portraits (PNG) and the world map (JPEG).
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 log = "0.4"
 # Opens the log folder and web links in the system's own programs.
 open = "5"
