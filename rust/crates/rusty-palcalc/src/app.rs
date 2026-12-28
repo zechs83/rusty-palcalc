@@ -56,7 +56,7 @@ use palcalc_app::load_save::{
 };
 use palcalc_app::navigation::{self, NavState};
 use palcalc_app::passive_search;
-use palcalc_app::remembered::CONTAINER_KEYS;
+use palcalc_app::remembered::{CONTAINER_KEYS, ThemeChoice};
 use palcalc_app::remembered::{
     FilterChoices, GameBox, GameSettingsBoxes, Preset, Remembered, SolverBoxes, SurgeryChoices,
     is_blank, same_path,
@@ -99,8 +99,8 @@ use crate::{
     ComboParentItem, ContainerItem, Crash, Dashboard, Dialog, DropItem, Filters, HelpMenu,
     LicenseItem, LoadSave, MainWindow, Nav, PalCheckItem, PalRowItem, PassiveSearch,
     PassiveSearchRow, PathItem, PlayerFilesItem, PresetItem, PresetPassive, ResultTableItem,
-    SaveChoiceItem, Solve, SurgeryItem, Target, TargetCardItem, ToolGroupItem, ToolPalItem, Tools,
-    TreeCardItem, TreePairItem, TreePassiveItem, TreeRowItem,
+    SaveChoiceItem, Solve, SurgeryItem, Target, TargetCardItem, Theme, ToolGroupItem, ToolPalItem,
+    Tools, TreeCardItem, TreePairItem, TreePassiveItem, TreeRowItem,
 };
 
 /// One fade of the results highlight. The same time as `GlowBorder` in `ui/widgets.slint`.
@@ -656,6 +656,7 @@ impl App {
                 CloseRequestResponse::HideWindow
             }
         });
+        inner.push_theme();
         inner.push_game_texts();
         inner.push();
         inner.push_rows();
@@ -914,6 +915,7 @@ fn connect(ui: &MainWindow, inner: &Rc<Inner>) {
         let _ = open::that_detached(&me.options.data_folder);
     });
     let help = ui.global::<HelpMenu>();
+    on!(help, on_theme_picked, |me, choice| me.pick_theme(choice));
     on!(help, on_debug_logging_toggled, |me| me
         .toggle_debug_logging());
     on!(help, on_export_crash_log, |me| me.export_crash_log());
@@ -1421,6 +1423,24 @@ impl Inner {
                 me.start_load();
             },
         );
+    }
+
+    /// Help > Theme.
+    fn pick_theme(self: &Rc<Self>, choice: i32) {
+        let choice = usize::try_from(choice).ok();
+        let Some(&theme) = choice.and_then(|i| ThemeChoice::ALL.get(i)) else {
+            return;
+        };
+        self.state.borrow_mut().remembered.theme = theme;
+        self.push_theme();
+        self.mark_settings();
+    }
+
+    fn push_theme(&self) {
+        let ui = self.ui();
+        let colors = ui.global::<Theme>();
+        colors.set_choice(self.state.borrow().remembered.theme as i32);
+        colors.invoke_apply();
     }
 
     /// Help > Debug Logging. Only the log changes; the window shows the new state.

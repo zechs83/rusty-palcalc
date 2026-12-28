@@ -1,19 +1,47 @@
 // Rusty PalCalc's shared look: colors and the small pieces every screen uses. Colors
-// follow the original PalCalc dark theme; the rest is Slint's dark
+// follow the original PalCalc dark theme, with light ones to match; the rest is Slint's
 // Fluent style.
 import { Palette, Button, LineEdit, ScrollView } from "std-widgets.slint";
 
 export global Theme {
+    // The Help menu's choice, by its place there: dark, light, or as the desktop.
+    in property <int> choice;
+    public function apply() {
+        Palette.color-scheme = root.choice == 0 ? ColorScheme.dark
+            : root.choice == 1 ? ColorScheme.light : ColorScheme.unknown;
+    }
+    // What is on screen now. (`unknown` means the desktop's, which only the palette knows.)
+    out property <bool> dark: Palette.background == #1c1c1c;
     out property <brush> muted: Palette.foreground.transparentize(0.35);
-    out property <brush> card: #2b2b2b;
-    out property <brush> card-border: #ffffff14;
-    out property <brush> invalid: #ff99a4;
-    out property <brush> error-background: #442726;
-    out property <brush> error-border: #ff99a4;
+    out property <brush> card: root.dark ? #2b2b2b : #ffffff;
+    out property <brush> card-border: root.dark ? #ffffff14 : #0000001f;
+    out property <brush> invalid: root.dark ? #ff99a4 : #b3261e;
+    out property <brush> error-background: root.dark ? #442726 : #fdecea;
+    out property <brush> error-border: root.dark ? #ff99a4 : #d9807a;
     // Amber: worth a look, but nothing is wrong.
-    out property <brush> notice-background: #3f3016;
-    out property <brush> notice-border: #f59e0b;
-    out property <brush> notice-text: #fcd34d;
+    out property <brush> notice-background: root.dark ? #3f3016 : #fff4d6;
+    out property <brush> notice-border: root.dark ? #f59e0b : #d97706;
+    out property <brush> notice-text: root.dark ? #fcd34d : #7a4a00;
+    out property <brush> warning: root.dark ? #e0a100 : #9a6700;
+    // Behind a round portrait.
+    out property <brush> portrait: root.dark ? #1e1e1e : #e3e6ee;
+    // The breeding tree. Its passives keep the game's dark pills in both themes.
+    out property <brush> tree-canvas: root.dark ? #1E1F29 : #ECEEF4;
+    out property <brush> tree-card: root.dark ? #13141B : #FFFFFF;
+    out property <brush> tree-text: root.dark ? #F4F4F0 : #1B1D24;
+    out property <brush> tree-soft: root.dark ? #C5C9D4 : #434857;
+    out property <brush> tree-muted: root.dark ? #9EA3B0 : #5E6473;
+    out property <brush> tree-portrait: root.dark ? #2A2D3A : #E3E6EE;
+    out property <brush> tree-line: root.dark ? #A9A9C0 : #74778F;
+    out property <brush> tree-panel: root.dark ? #13141BCC : #FFFFFFE6;
+    out property <brush> tree-tip: root.dark ? #14141CF2 : #FFFFFFF5;
+    out property <brush> tree-panel-border: root.dark ? #3A3D4A : #C3C7D3;
+    out property <brush> tree-reference: root.dark ? #8FD3FF : #075985;
+    out property <brush> male: root.dark ? #38BDF8 : #0369A1;
+    out property <brush> female: root.dark ? #F472B6 : #BE185D;
+    out property <brush> purple: root.dark ? #C084FC : #7E22CE;
+    out property <brush> tree-owned: root.dark ? #6FBF8A : #2E7D4F;
+    out property <brush> tree-wild: root.dark ? #C9A227 : #92700C;
     // Next / Run buttons: green when ready, red when something is missing.
     out property <color> ready: #2e7d32;
     out property <color> ready-hover: #388e3c;
@@ -524,7 +552,7 @@ export component SearchDropDown inherits Rectangle {
                                 spacing: 6px;
                                 if item.warning: Text {
                                     text: "⚠";
-                                    color: #e0a100;
+                                    color: Theme.warning;
                                     vertical-alignment: center;
                                 }
                                 Text {

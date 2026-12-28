@@ -47,6 +47,8 @@ pub struct PortableSettings {
     pub start_on_dashboard: Option<bool>,
     /// "Group by type" in Search Passive Skills. Rusty PalCalc only.
     pub group_passives: Option<bool>,
+    /// Colors chosen in the Help menu: `light` or `system`. Rusty PalCalc only.
+    pub theme: Option<String>,
 }
 
 impl Default for PortableSettings {
@@ -61,6 +63,7 @@ impl Default for PortableSettings {
             filters: None,
             start_on_dashboard: None,
             group_passives: None,
+            theme: None,
         }
     }
 }
@@ -695,7 +698,8 @@ impl PortableSettings {
             })?;
             field(o, "groupPassivesByType", &mut s.group_passives, |v| {
                 opt_bool(v, "groupPassivesByType")
-            })
+            })?;
+            field(o, "theme", &mut s.theme, |v| opt_string(v, "theme"))
         })
     }
 
@@ -800,6 +804,7 @@ impl PortableSettings {
         }
         w.opt_bool("startOnDashboard", self.start_on_dashboard);
         w.opt_bool("groupPassivesByType", self.group_passives);
+        w.opt_string("theme", self.theme.as_deref());
         w.end_object();
         w.finish()
     }

@@ -10,6 +10,7 @@ What changed in each version of Rusty PalCalc, newest first.
 
 ## Unreleased
 
+- **Light theme.** The Help menu now has a Theme choice: Dark, Light, or System, which follows your desktop. Dark is still the default.
 - If exporting, browsing for a save, or one of the Tools fails unexpectedly, the program now shows what went wrong and keeps working, instead of staying stuck on that step.
 
 ## 0.1.0-beta.7 - Dec 27, 2026

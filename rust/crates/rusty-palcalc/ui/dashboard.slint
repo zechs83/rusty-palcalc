@@ -314,12 +314,12 @@ component TreeCardView inherits Rectangle {
     height: card.height * 1px * root.zoom;
     border-radius: 12px * root.zoom;
     clip: true;
-    background: #13141B;
+    background: Theme.tree-card;
     border-width: 2px * root.zoom;
-    border-color: card.complete ? #4CAF50 : card.source == 4 ? #C084FC : card.source == 3 ? #C9A227 : card.source == 1 ? #6FBF8A : #9EA3B0;
+    border-color: card.complete ? #4CAF50 : card.source == 4 ? Theme.purple : card.source == 3 ? Theme.tree-wild : card.source == 1 ? Theme.tree-owned : Theme.tree-muted;
     // A combined owned card (either gender) glows in the ⚤ symbol's purple.
     drop-shadow-blur: card.source == 4 ? 16px * root.zoom : 0px;
-    drop-shadow-color: card.source == 4 ? #C084FCB0 : transparent;
+    drop-shadow-color: card.source == 4 ? Theme.purple.transparentize(0.31) : transparent;
 
     VerticalLayout {
         // A finished card keeps its green border and dims what it shows.
@@ -338,14 +338,14 @@ component TreeCardView inherits Rectangle {
                 height: 50px * root.zoom;
                 border-radius: 25px * root.zoom;
                 border-width: 1px * root.zoom;
-                border-color: #9EA3B0;
-                background: #2A2D3A;
+                border-color: Theme.tree-muted;
+                background: Theme.tree-portrait;
                 clip: true;
                 Text {
                     text: card.initials;
                     font-size: 14px * root.zoom;
                     font-weight: 600;
-                    color: #F4F4F0;
+                    color: Theme.tree-text;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
@@ -369,7 +369,7 @@ component TreeCardView inherits Rectangle {
                         text: card.title;
                         font-size: 14px * root.zoom;
                         font-weight: 700;
-                        color: #F4F4F0;
+                        color: Theme.tree-text;
                         overflow: elide;
                         horizontal-stretch: 1;
                     }
@@ -377,13 +377,13 @@ component TreeCardView inherits Rectangle {
                         text: card.gender-symbol;
                         font-size: 14px * root.zoom;
                         font-weight: 700;
-                        color: card.gender-label == "Male" ? #38BDF8 : card.gender-label == "Female" ? #F472B6 : #C084FC;
+                        color: card.gender-label == "Male" ? Theme.male : card.gender-label == "Female" ? Theme.female : Theme.purple;
                         vertical-alignment: center;
                     }
                     if card.reverser != "": Text {
                         text: card.reverser;
                         font-size: 14px * root.zoom;
-                        color: #C084FC;
+                        color: Theme.purple;
                         vertical-alignment: center;
                     }
                     // The same Pal feeds several breedings: one card per use, as in
@@ -396,12 +396,12 @@ component TreeCardView inherits Rectangle {
                             border-radius: 8px * root.zoom;
                             background: #F59E0B33;
                             border-width: 1px * root.zoom;
-                            border-color: #F59E0B;
+                            border-color: Theme.notice-border;
                             uses-text := Text {
                                 text: "Used \{card.uses}×";
                                 font-size: 10px * root.zoom;
                                 font-weight: 600;
-                                color: #FCD34D;
+                                color: Theme.notice-text;
                                 horizontal-alignment: center;
                                 vertical-alignment: center;
                             }
@@ -411,19 +411,19 @@ component TreeCardView inherits Rectangle {
                 if card.owner != "": Text {
                     text: card.owner;
                     font-size: 11px * root.zoom;
-                    color: #C5C9D4;
+                    color: Theme.tree-soft;
                     overflow: elide;
                 }
                 if card.location != "": Text {
                     text: card.location;
                     font-size: 11px * root.zoom;
-                    color: #C5C9D4;
+                    color: Theme.tree-soft;
                     wrap: word-wrap;
                 }
                 if card.detail != "": Text {
                     text: card.detail;
                     font-size: 11px * root.zoom;
-                    color: #F4F4F0;
+                    color: Theme.tree-text;
                     wrap: word-wrap;
                 }
             }
@@ -437,7 +437,7 @@ component TreeCardView inherits Rectangle {
                 spacing: 8px * root.zoom;
                 if i > 0: Rectangle {
                     width: 1px * root.zoom;
-                    background: #C084FC80;
+                    background: Theme.purple.transparentize(0.5);
                 }
                 VerticalLayout {
                     horizontal-stretch: 1;
@@ -447,18 +447,18 @@ component TreeCardView inherits Rectangle {
                         text: side.gender-symbol + " " + side.gender-label;
                         font-size: 11px * root.zoom;
                         font-weight: 600;
-                        color: side.gender-label == "Male" ? #38BDF8 : #F472B6;
+                        color: side.gender-label == "Male" ? Theme.male : Theme.female;
                     }
                     if side.owner != "": Text {
                         text: side.owner;
                         font-size: 11px * root.zoom;
-                        color: #C5C9D4;
+                        color: Theme.tree-soft;
                         overflow: elide;
                     }
                     Text {
                         text: side.location;
                         font-size: 11px * root.zoom;
-                        color: #C5C9D4;
+                        color: Theme.tree-soft;
                         wrap: word-wrap;
                     }
                 }
@@ -469,18 +469,18 @@ component TreeCardView inherits Rectangle {
             spacing: 8px * root.zoom;
             VerticalLayout {
                 horizontal-stretch: 1;
-                Text { text: "HP"; font-size: 10px * root.zoom; color: #9EA3B0; }
-                Text { text: card.iv-hp; font-size: 12px * root.zoom; color: #F4F4F0; }
+                Text { text: "HP"; font-size: 10px * root.zoom; color: Theme.tree-muted; }
+                Text { text: card.iv-hp; font-size: 12px * root.zoom; color: Theme.tree-text; }
             }
             VerticalLayout {
                 horizontal-stretch: 1;
-                Text { text: "ATK"; font-size: 10px * root.zoom; color: #9EA3B0; }
-                Text { text: card.iv-attack; font-size: 12px * root.zoom; color: #F4F4F0; }
+                Text { text: "ATK"; font-size: 10px * root.zoom; color: Theme.tree-muted; }
+                Text { text: card.iv-attack; font-size: 12px * root.zoom; color: Theme.tree-text; }
             }
             VerticalLayout {
                 horizontal-stretch: 1;
-                Text { text: "DEF"; font-size: 10px * root.zoom; color: #9EA3B0; }
-                Text { text: card.iv-defense; font-size: 12px * root.zoom; color: #F4F4F0; }
+                Text { text: "DEF"; font-size: 10px * root.zoom; color: Theme.tree-muted; }
+                Text { text: card.iv-defense; font-size: 12px * root.zoom; color: Theme.tree-text; }
             }
         }
     }
@@ -547,7 +547,7 @@ component TreeCardView inherits Rectangle {
         if card.attacks != "": Text {
             text: card.attacks;
             font-size: 11px * root.zoom;
-            color: #8FD3FF;
+            color: Theme.tree-reference;
             wrap: word-wrap;
         }
     }
@@ -580,7 +580,7 @@ component TreeCanvas inherits Rectangle {
     // A press on a completion circle must not start a pan.
     property <bool> checking;
 
-    background: #1E1F29;
+    background: Theme.tree-canvas;
     border-radius: 8px;
     border-width: 1px;
     border-color: Theme.card-border;
@@ -608,7 +608,7 @@ component TreeCanvas inherits Rectangle {
             viewbox-width: Dashboard.tree-width;
             viewbox-height: Dashboard.tree-height;
             commands: Dashboard.tree-edges;
-            stroke: #A9A9C0;
+            stroke: Theme.tree-line;
             stroke-width: 2px;
         }
         Path {
@@ -617,7 +617,7 @@ component TreeCanvas inherits Rectangle {
             viewbox-width: Dashboard.tree-width;
             viewbox-height: Dashboard.tree-height;
             commands: Dashboard.tree-arrows;
-            fill: #A9A9C0;
+            fill: Theme.tree-line;
         }
         for card in Dashboard.tree-cards: TreeCardView {
             card: card;
@@ -675,9 +675,9 @@ component TreeCanvas inherits Rectangle {
         width: pill.preferred-width;
         height: pill.preferred-height;
         border-radius: 8px;
-        background: #13141BCC;
+        background: Theme.tree-panel;
         border-width: 1px;
-        border-color: #3A3D4A;
+        border-color: Theme.tree-panel-border;
         pill := HorizontalLayout {
             padding: 6px;
             spacing: 6px;
@@ -700,7 +700,7 @@ component TreeCanvas inherits Rectangle {
                 text: Dashboard.tree-zoom-label;
                 min-width: 84px;
                 font-weight: 600;
-                color: #F4F4F0;
+                color: Theme.tree-text;
                 vertical-alignment: center;
             }
         }
@@ -712,17 +712,17 @@ component TreeCanvas inherits Rectangle {
         // As wide as a short text needs; a long one wraps.
         width: min(280px, parent.width - 16px, tip-text.preferred-width + 16px);
         height: tip-text.preferred-height + 16px;
-        background: #14141CF2;
+        background: Theme.tree-tip;
         border-radius: 6px;
         border-width: 1px;
-        border-color: #3A3D4A;
+        border-color: Theme.tree-panel-border;
         tip-text := Text {
             x: 8px;
             y: 8px;
             width: parent.width - 16px;
             text: Dashboard.tree-tip;
             wrap: word-wrap;
-            color: #F4F4F0;
+            color: Theme.tree-text;
             font-size: 12px;
         }
     }
@@ -800,7 +800,7 @@ export component DashboardPage inherits Rectangle {
                                 width: 40px;
                                 height: 40px;
                                 border-radius: 20px;
-                                background: #1e1e1e;
+                                background: Theme.portrait;
                                 clip: true;
                                 if card.has-portrait: Image {
                                     width: 40px;
