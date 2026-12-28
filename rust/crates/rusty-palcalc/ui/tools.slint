@@ -10,6 +10,7 @@ import { TreeRowItem, ContainerItem, SourcePalsList } from "filters.slint";
 import { MenuRow } from "help_menu.slint";
 import { SolveHelp } from "solve.slint";
 import { Places, PlacePin } from "places.slint";
+import { Inspector } from "inspector.slint";
 
 // A parent, or the best owned Pal of a species. An empty `place` means it has to be bred
 // first (for a parent), or that there's nothing to show.
@@ -147,6 +148,12 @@ export component ToolsButton inherits Rectangle {
                     enabled: Tools.can-open;
                     help: "Pick a Pal to see every pair of parents that breeds it, and which of them you own.";
                     clicked => { Tools.open-combos(); }
+                }
+                MenuRow {
+                    text: "Save Inspector";
+                    enabled: Tools.can-open;
+                    help: "Look through every container in the save, and search all of its Pals.";
+                    clicked => { Inspector.open(); }
                 }
             }
         }

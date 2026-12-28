@@ -104,12 +104,14 @@ use crate::portraits::portrait;
 use crate::{
     About, AboutLineItem, AboutPartItem, AboutTranslationItem, BreedableCardItem, ComboCardItem,
     ComboParentItem, ContainerItem, Crash, Dashboard, Dialog, DropItem, Filters, HelpMenu,
-    LicenseItem, LoadSave, MainWindow, MapPinItem, Nav, PalCheckItem, PalPlaceItem, PalRowItem,
-    PassiveSearch, PassiveSearchRow, PathItem, Places, PlayerFilesItem, PresetItem, PresetPassive,
-    ResultTableItem, SaveChoiceItem, Solve, StepTime, StepTimeRow, SurgeryItem, Target,
-    TargetCardItem, Theme, ToolGroupItem, ToolPalItem, Tools, TreeCardItem, TreePairItem,
+    Inspector, LicenseItem, LoadSave, MainWindow, MapPinItem, Nav, PalCheckItem, PalPlaceItem,
+    PalRowItem, PassiveSearch, PassiveSearchRow, PathItem, Places, PlayerFilesItem, PresetItem,
+    PresetPassive, ResultTableItem, SaveChoiceItem, Solve, StepTime, StepTimeRow, SurgeryItem,
+    Target, TargetCardItem, Theme, ToolGroupItem, ToolPalItem, Tools, TreeCardItem, TreePairItem,
     TreePassiveItem, TreeRowItem, Updates,
 };
+
+mod inspector;
 
 /// One fade of the results highlight. The same time as `GlowBorder` in `ui/widgets.slint`.
 const GLOW_FADE: Duration = Duration::from_millis(500);
@@ -328,6 +330,8 @@ struct State {
     passive_search_sort: passive_search::Sort,
     /// The open Tools window, or `None`.
     tool: Option<ToolWindow>,
+    /// The Save Inspector, while it's open.
+    inspector: Option<inspector::Window>,
     /// Find All Breedable's search text, cleared each time it opens.
     tool_query: String,
     /// The Show IVs box, one for each [`Tool`], kept until the app closes.
@@ -474,6 +478,7 @@ struct Inner {
     tool_container_model: Rc<VecModel<ContainerItem>>,
     tool_group_model: Rc<VecModel<ToolGroupItem>>,
     tool_child_model: Rc<VecModel<DropItem>>,
+    inspector: inspector::Models,
     /// Built once from the embedded game data. `None` if that build failed.
     solver: Option<Arc<SolverData>>,
     surgery_model: Rc<VecModel<SurgeryItem>>,
@@ -689,6 +694,7 @@ impl App {
                 passive_search_query: String::new(),
                 passive_search_sort: passive_search::Sort::default(),
                 tool: None,
+                inspector: None,
                 tool_query: String::new(),
                 tool_show_ivs: [false; 2],
                 tool_sort: combos_tool::Sort::default(),
@@ -706,6 +712,7 @@ impl App {
             tool_container_model: Rc::new(VecModel::default()),
             tool_group_model: Rc::new(VecModel::default()),
             tool_child_model: Rc::new(VecModel::default()),
+            inspector: inspector::Models::new(db),
             solver: match SolverData::new(db) {
                 Ok(solver) => Some(Arc::new(solver)),
                 Err(error) => {
@@ -737,6 +744,7 @@ impl App {
         tools.set_containers(ModelRc::from(inner.tool_container_model.clone()));
         tools.set_groups(ModelRc::from(inner.tool_group_model.clone()));
         tools.set_child_items(ModelRc::from(inner.tool_child_model.clone()));
+        inner.inspector.connect(&ui);
         let sorts: Vec<SharedString> = combos_tool::Sort::ALL
             .iter()
             .map(|sort| sort.label().into())
@@ -1029,6 +1037,29 @@ fn connect(ui: &MainWindow, inner: &Rc<Inner>) {
     on!(tools, on_container_clicked, |me, index| me
         .tool_container_clicked(index));
     on!(tools, on_show_place, |me, pal| me.open_tool_place(pal));
+    let save = ui.global::<Inspector>();
+    on!(save, on_open, |me| me.open_inspector());
+    on!(save, on_close, |me| me.close_inspector());
+    on!(save, on_row_clicked, |me, i| me.inspector_row_clicked(i));
+    on!(save, on_picker_opened, |me, which| me
+        .inspector_picker(which, ""));
+    on!(save, on_picker_searched, |me, text| me
+        .inspector_picker_searched(&text));
+    on!(save, on_picker_dismissed, |me| me.inspector_picker(-1, ""));
+    on!(save, on_picked, |me, which, i| me
+        .inspector_picked(which, Some(i)));
+    on!(save, on_cleared, |me, which| me
+        .inspector_picked(which, None));
+    on!(save, on_gender_picked, |me, i| me
+        .inspector_gender_picked(i));
+    on!(save, on_iv_mode_picked, |me, i| me
+        .inspector_iv_mode_picked(i));
+    on!(save, on_iv_edited, |me, which, text| me
+        .inspector_iv_edited(which, &text));
+    on!(save, on_reset, |me| me.inspector_reset());
+    on!(save, on_pal_clicked, |me, pal| me
+        .inspector_pal_clicked(pal));
+    on!(save, on_show_place, |me| me.inspector_show_place());
     let solve = ui.global::<Solve>();
     on!(solve, on_box_edited, |me, which, text| me
         .box_edited(which, &text));
