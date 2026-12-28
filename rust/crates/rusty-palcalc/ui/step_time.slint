@@ -1,0 +1,72 @@
+// "How long … takes": a tree card's time taken apart, opened by clicking the time on the
+// card. palcalc-app's `step_time` module makes the rows.
+import { Palette, ScrollView } from "std-widgets.slint";
+import { MutedText, Panel, Theme } from "widgets.slint";
+
+export struct StepTimeRow {
+    label: string,
+    value: string,
+    note: string,
+    // A sum of the times above it.
+    total: bool,
+}
+
+export global StepTime {
+    in property <bool> visible;
+    in property <string> title;
+    // Shown instead of rows.
+    in property <string> message;
+    in property <[StepTimeRow]> rows;
+    callback close();
+}
+
+export component StepTimeOverlay inherits Panel {
+    title: StepTime.title;
+    panel-width: 580px;
+    panel-height: StepTime.message != "" ? 190px : 130px + StepTime.rows.length * 46px;
+    init => { self.take-focus(); }
+    close => { StepTime.close(); }
+    escaped => { StepTime.close(); }
+
+    if StepTime.message != "": Text {
+        text: StepTime.message;
+        wrap: word-wrap;
+        vertical-stretch: 1;
+    }
+    if StepTime.message == "": ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            alignment: start;
+            padding-right: 12px;
+            for row in StepTime.rows: Rectangle {
+                height: 46px;
+                Rectangle {
+                    y: 0;
+                    height: 1px;
+                    background: row.total ? Theme.card-border : transparent;
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text {
+                        width: 100px;
+                        text: row.label;
+                        font-weight: row.total ? 700 : 400;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        width: 90px;
+                        text: row.value;
+                        font-weight: row.total ? 700 : 600;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+                    MutedText {
+                        text: row.note;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+}

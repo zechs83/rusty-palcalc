@@ -77,6 +77,7 @@ use palcalc_app::solve::{
     QUEUED_NOTE, RUNNING_NOTE, SELECT_A_PATH, SolveInputs, error_outcome, format_elapsed,
     found_outcome, owned_hint, progress_text, search_target, surgery_bulk, waiting_note,
 };
+use palcalc_app::step_time;
 use palcalc_app::target::{
     ATTACK_HELP, Availability, Catalogs, PASSIVE_HELP, SkillAvailability, SpeciesOption,
     TargetEditor, add_preset, passive_name, preset_summary, rename_preset, search_presets,
@@ -90,6 +91,7 @@ use palcalc_app::{crash_log, log_file};
 use palcalc_data::{AttackIdx, GameData, Gender, PassiveIdx};
 use palcalc_savegame::LoadedWorld;
 use palcalc_solver::native::{Prepared, SearchSettings, SearchTarget, SolverData, StepKind};
+use palcalc_solver::protocol::GameSettings;
 use palcalc_solver::solve::{Control, Host, Status};
 use slint::{
     CloseRequestResponse, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel,
@@ -101,8 +103,9 @@ use crate::{
     ComboParentItem, ContainerItem, Crash, Dashboard, Dialog, DropItem, Filters, HelpMenu,
     LicenseItem, LoadSave, MainWindow, Nav, PalCheckItem, PalRowItem, PassiveSearch,
     PassiveSearchRow, PathItem, PlayerFilesItem, PresetItem, PresetPassive, ResultTableItem,
-    SaveChoiceItem, Solve, SurgeryItem, Target, TargetCardItem, Theme, ToolGroupItem, ToolPalItem,
-    Tools, TreeCardItem, TreePairItem, TreePassiveItem, TreeRowItem, Updates,
+    SaveChoiceItem, Solve, StepTime, StepTimeRow, SurgeryItem, Target, TargetCardItem, Theme,
+    ToolGroupItem, ToolPalItem, Tools, TreeCardItem, TreePairItem, TreePassiveItem, TreeRowItem,
+    Updates,
 };
 
 /// One fade of the results highlight. The same time as `GlowBorder` in `ui/widgets.slint`.
@@ -299,12 +302,16 @@ struct State {
     /// Cards marked done on the tree now on screen. Cleared when the path changes.
     tree_checked: HashSet<i32>,
     /// The circle a press landed on, until the button comes up.
-    tree_check_press: Option<i32>,
+    tree_press: Option<TreePress>,
     tree_tip: String,
     tree_tip_x: f32,
     tree_tip_y: f32,
     /// The pointer is over a completion circle (regular pointer instead of the hand).
     tree_over_check: bool,
+    /// It's over a card's time.
+    tree_over_time: bool,
+    /// The "How long this takes" window, while it's open.
+    step_time: Option<step_time::View>,
     about_open: bool,
     licenses_open: bool,
     license_index: usize,
@@ -376,6 +383,8 @@ struct CardSession {
     pals: Vec<palcalc_savegame::PalInstance>,
     /// Container sizes from the Game Settings at the moment of that search.
     grids: Grids,
+    /// The game's timers then. `None` for paths an older version saved.
+    game: Option<GameSettings>,
 }
 
 impl CardSession {
@@ -612,11 +621,13 @@ impl App {
                 tree_viewport_w: 0.0,
                 tree_viewport_h: 0.0,
                 tree_checked: HashSet::new(),
-                tree_check_press: None,
+                tree_press: None,
                 tree_tip: String::new(),
                 tree_tip_x: 0.0,
                 tree_tip_y: 0.0,
                 tree_over_check: false,
+                tree_over_time: false,
+                step_time: None,
                 about_open: false,
                 licenses_open: false,
                 license_index: 0,
@@ -968,6 +979,7 @@ fn connect(ui: &MainWindow, inner: &Rc<Inner>) {
     on!(help, on_export_crash_log, |me| me.export_crash_log());
     let updates = ui.global::<Updates>();
     on!(updates, on_check, |me| me.check_for_updates());
+    on!(ui.global::<StepTime>(), on_close, |me| me.close_step_time());
     on!(updates, on_update, |me| me.download_update());
     on!(updates, on_restart, |me| me.restart_updated());
     on!(updates, on_open_page, |me| {
@@ -1212,6 +1224,7 @@ impl Inner {
                     status: session.status.clone(),
                     elapsed: session.elapsed.clone(),
                     grids: session.grids.clone(),
+                    game: session.game.clone(),
                     solution,
                     pals,
                 };
@@ -1268,6 +1281,7 @@ impl Inner {
                 solution: Some(saved.solution.clone()),
                 pals: saved.pals.clone(),
                 grids: saved.grids.clone(),
+                game: saved.game.clone(),
             };
             s.sessions.insert(id, session);
         }
@@ -2353,9 +2367,10 @@ impl Inner {
         s.stopped_note = "";
         s.tree_layout = TreeLayout::default();
         s.tree_checked.clear();
-        s.tree_check_press = None;
+        s.tree_press = None;
         s.tree_tip.clear();
         s.tree_over_check = false;
+        s.tree_over_time = false;
         s.tree_stamp = None;
         s.tree_view = ViewState::IDENTITY;
         s.tree_user_adjusted = false;
@@ -3252,6 +3267,7 @@ impl Inner {
             prepared,
             pals,
             grids,
+            game,
             run_id,
             control,
         } = started;
@@ -3264,7 +3280,7 @@ impl Inner {
                         .unwrap_or_else(|_| Err("The solver stopped unexpectedly.".into()))
                 },
                 |_| {},
-                move |me, result| me.finish_search(run_id, result, pals, grids),
+                move |me, result| me.finish_search(run_id, result, pals, grids, game),
             );
         };
         if self.options.background == Background::InlineHoldSearch {
@@ -3311,6 +3327,7 @@ impl Inner {
             &sources,
             Duration::from_millis(150),
         )?;
+        let game = settings.game_settings.clone();
         s.solve_run += 1;
         let run_id = s.solve_run;
         let control = Arc::new(AtomicI32::new(0));
@@ -3341,6 +3358,7 @@ impl Inner {
             prepared,
             pals,
             grids,
+            game,
             run_id,
             control,
         })
@@ -3446,6 +3464,7 @@ impl Inner {
         result: Result<palcalc_solver::native::Solution, String>,
         pals: Vec<palcalc_savegame::PalInstance>,
         grids: palcalc_app::Grids,
+        game: GameSettings,
     ) {
         let (glow, scroll_to_steps);
         {
@@ -3499,6 +3518,7 @@ impl Inner {
                     session.solution = Some(solution);
                     session.pals = pals;
                     session.grids = grids;
+                    session.game = Some(game);
                 }
                 Err(error) => {
                     session = CardSession {
@@ -3993,9 +4013,10 @@ impl Inner {
                 s.tree_user_adjusted = false;
                 // A new path starts with every step unmarked.
                 s.tree_checked.clear();
-                s.tree_check_press = None;
+                s.tree_press = None;
                 s.tree_tip.clear();
                 s.tree_over_check = false;
+                s.tree_over_time = false;
             }
             Self::apply_tree_view(&mut s);
         }
@@ -4133,6 +4154,7 @@ impl Inner {
         d.set_tree_tip_x(s.tree_tip_x);
         d.set_tree_tip_y(s.tree_tip_y);
         d.set_tree_over_check(s.tree_over_check);
+        d.set_tree_over_time(s.tree_over_time);
         drop(s);
         update_model(&self.tree_card_model, cards);
     }
@@ -4153,43 +4175,93 @@ impl Inner {
         )
     }
 
-    fn tree_press(&self, x: f32, y: f32) -> bool {
+    /// The completion circle or time under a tree point.
+    fn tree_hit(&self, x: f32, y: f32) -> Option<TreePress> {
         let (tx, ty) = self.tree_point(x, y);
-        let hit = tree::hit_check(&self.state.borrow().tree_layout, tx, ty);
-        self.state.borrow_mut().tree_check_press = hit;
+        let layout = &self.state.borrow().tree_layout;
+        tree::hit_check(layout, tx, ty)
+            .map(TreePress::Check)
+            .or_else(|| tree::hit_time(layout, tx, ty).map(|node| TreePress::Time(node.step)))
+    }
+
+    fn tree_press(&self, x: f32, y: f32) -> bool {
+        let hit = self.tree_hit(x, y);
+        self.state.borrow_mut().tree_press = hit;
         hit.is_some()
     }
 
     fn tree_release(&self, x: f32, y: f32) {
-        let pressed = self.state.borrow().tree_check_press;
-        self.state.borrow_mut().tree_check_press = None;
-        let Some(id) = pressed else {
-            return;
-        };
-        let (tx, ty) = self.tree_point(x, y);
-        if tree::hit_check(&self.state.borrow().tree_layout, tx, ty) != Some(id) {
+        let pressed = self.state.borrow_mut().tree_press.take();
+        if pressed != self.tree_hit(x, y) {
             return;
         }
-        {
-            let mut s = self.state.borrow_mut();
-            if !s.tree_checked.remove(&id) {
-                s.tree_checked.insert(id);
+        match pressed {
+            None => {}
+            Some(TreePress::Check(id)) => {
+                {
+                    let mut s = self.state.borrow_mut();
+                    if !s.tree_checked.remove(&id) {
+                        s.tree_checked.insert(id);
+                    }
+                }
+                self.push_tree();
             }
+            Some(TreePress::Time(step)) => self.open_step_time(step),
         }
-        self.push_tree();
     }
 
-    /// Hover text for the pill, picture or name under the pointer, and whether it is on a completion circle.
+    /// Shows where a card's time comes from.
+    fn open_step_time(&self, step: usize) {
+        {
+            let mut s = self.state.borrow_mut();
+            let (Some(solver), Some(solution)) = (&self.solver, &s.shown.solution) else {
+                return;
+            };
+            let view = step_time::view(self.db, solver, s.shown.game.as_ref(), solution, step);
+            s.step_time = Some(view);
+        }
+        self.push_step_time();
+    }
+
+    fn close_step_time(&self) {
+        self.state.borrow_mut().step_time = None;
+        self.push_step_time();
+    }
+
+    fn push_step_time(&self) {
+        let ui = self.ui();
+        let g = ui.global::<StepTime>();
+        let s = self.state.borrow();
+        g.set_visible(s.step_time.is_some());
+        let Some(view) = &s.step_time else {
+            return;
+        };
+        g.set_title(view.title.as_str().into());
+        g.set_message(view.message.as_str().into());
+        let rows = view.rows.iter().map(|row| StepTimeRow {
+            label: row.label.as_str().into(),
+            value: row.value.as_str().into(),
+            note: row.note.as_str().into(),
+            total: row.total,
+        });
+        g.set_rows(ModelRc::new(VecModel::from_iter(rows)));
+    }
+
+    /// Hover text for the pill, picture, name or time under the pointer, and whether it is
+    /// on a completion circle.
     fn tree_hover(&self, x: f32, y: f32) {
         let (tx, ty) = self.tree_point(x, y);
-        let (tip, over_check) = {
+        let (tip, over_check, over_time) = {
             let s = self.state.borrow();
+            let over_time = tree::hit_time(&s.tree_layout, tx, ty).is_some();
             (
                 tree::hit_pill(&s.tree_layout, tx, ty)
                     .or_else(|| tree::hit_dex(&s.tree_layout, tx, ty))
+                    .or(over_time.then_some(tree::TIME_TIP))
                     .unwrap_or("")
                     .to_string(),
                 tree::hit_check(&s.tree_layout, tx, ty).is_some(),
+                over_time,
             )
         };
         {
@@ -4203,6 +4275,7 @@ impl Inner {
             }
             s.tree_tip = tip;
             s.tree_over_check = over_check;
+            s.tree_over_time = over_time;
             s.tree_tip_x = x;
             s.tree_tip_y = y;
         }
@@ -4217,6 +4290,7 @@ impl Inner {
             }
             s.tree_tip.clear();
             s.tree_over_check = false;
+            s.tree_over_time = false;
         }
         self.push_tree_hover();
     }
@@ -4230,6 +4304,7 @@ impl Inner {
         d.set_tree_tip_x(s.tree_tip_x);
         d.set_tree_tip_y(s.tree_tip_y);
         d.set_tree_over_check(s.tree_over_check);
+        d.set_tree_over_time(s.tree_over_time);
     }
 
     fn open_about(&self) {
@@ -4780,12 +4855,22 @@ impl Inner {
     }
 }
 
+/// What a press on the tree landed on; letting go there too makes it a click.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum TreePress {
+    /// A card's completion circle, by the card's id.
+    Check(i32),
+    /// A card's time, by the step it shows.
+    Time(usize),
+}
+
 /// One search handed to the background thread: the request, and the Pals its text names.
 struct StartedSearch {
     solver: Arc<SolverData>,
     prepared: Prepared,
     pals: Vec<palcalc_savegame::PalInstance>,
     grids: palcalc_app::Grids,
+    game: GameSettings,
     run_id: u64,
     control: Arc<AtomicI32>,
 }
@@ -4980,6 +5065,7 @@ fn tree_card_item(node: &tree::TreeNode) -> TreeCardItem {
         owner: node.owner_text.as_str().into(),
         location: node.location_text.as_str().into(),
         detail: node.detail_text.as_str().into(),
+        timed: tree::time_rect(node).is_some(),
         iv_hp: node.iv_hp.as_str().into(),
         iv_attack: node.iv_attack.as_str().into(),
         iv_defense: node.iv_defense.as_str().into(),

@@ -76,7 +76,7 @@ pub struct Settings {
 
 /// C# `GameSettings`: the timers that turn a path into hours. Times are .NET ticks
 /// (100 ns) so they arrive exactly as C# holds them.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GameSettings {
     pub breeding_time_ticks: i64,

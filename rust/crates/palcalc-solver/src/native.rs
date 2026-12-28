@@ -290,6 +290,10 @@ impl Host for Quiet {
 }
 
 impl SolverData {
+    pub(crate) fn pal_data(&self, pal: PalIdx) -> &PalData {
+        &self.data.pals[self.pal_index[pal.0 as usize] as usize]
+    }
+
     /// Builds the solver's game data from `palcalc-data`, in the C# solver's order.
     pub fn new(db: &data::GameData) -> Result<Self, String> {
         // C#: Pals by InternalIndex, then InternalName (ordinal); OrderBy is stable.
