@@ -8,13 +8,17 @@ What changed in each version of Rusty PalCalc, newest first.
   Write it for players, not programmers.
 -->
 
-## Unreleased
+## 0.1.0-beta.8 - Dec 28, 2026
 
 - **See where your Pals are.** Click the pin on an owned Pal in the breeding tree, Find All Breedable or Combos By Child to see its slot in the Palbox, party, storage or base. For Pals at a base or in a viewing cage, it also shows the base on the world map, which you can zoom and drag.
 - **See where a time comes from.** Click the time on a card in the breeding tree to see the chances for the passives and IVs, how many eggs that takes on average, and the time for laying, hatching and the parents. Paths saved by an older version need a new search first.
 - **Groups for your Target Pals** on the Breeding Dashboard, such as Workers or Combat. Make one with New Group, then drag Target Pals onto it or use the ⋮ on a card. Each group can be collapsed, renamed, deleted (its Pals are kept), and searched on its own with Queue. Groups are saved.
-- **Check for Updates** in the Help menu now works. It only looks when you click it, shows what's new, and asks before it changes anything. Choose Update now to download the new version and replace the program, or open the download page to do it yourself. Your settings, Target Pals, presets and saved paths stay.
+- **Check for Updates** in the Help menu now works. It only looks when you click it, shows what's new, and asks before it changes anything. Choose Update now to download the new version and replace the program, or open the download page to do it yourself. Your settings, Target Pals, presets and saved paths stay. Updating from inside the program hasn't been tried on a Windows PC yet; if it doesn't work, use the download page and please report it.
 - **Light theme.** The Help menu now has a Theme choice: Dark, Light, or System, which follows your desktop. Dark is still the default.
+- On the Breeding Dashboard, **Save** can be folded away, with the export buttons and Game Settings, to leave more room for your Target Pals. It stays as you left it.
+- The program opens in a slightly wider window, so the search options on the Breeding Dashboard fit in one row.
+- Fixed the right side of the Breeding Dashboard being cut off in windows narrower than about 1800 pixels.
+- Clicking a checkbox no longer draws a frame around it. Moving to one with Tab still does.
 - If exporting, browsing for a save, or one of the Tools fails unexpectedly, the program now shows what went wrong and keeps working, instead of staying stuck on that step.
 
 ## 0.1.0-beta.7 - Dec 27, 2026
