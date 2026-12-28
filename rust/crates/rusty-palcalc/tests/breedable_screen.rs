@@ -1,7 +1,8 @@
 //! Drives Find All Breedable without a screen: opening it from the Tools menu with real
 //! clicks, the groups for a made-up world with one couple, a search that shows only
 //! what matches, and boxes of its own that change only the next Run (with the Run button
-//! marked until then), never the Filters tab.
+//! marked until then), never the Filters tab. A card's pin opens the Pal Location window
+//! over it, and Escape closes one window at a time.
 //!
 //! Slint allows one platform per process, so this is one test that runs the steps in order.
 
@@ -10,7 +11,7 @@ mod common;
 use std::path::Path;
 
 use rusty_palcalc::headless;
-use rusty_palcalc::{Filters, LoadSave, Solve, ToolGroupItem, Tools};
+use rusty_palcalc::{Filters, LoadSave, Places, Solve, ToolGroupItem, Tools};
 use slint::{ComponentHandle, Model};
 
 #[test]
@@ -20,7 +21,7 @@ fn find_all_breedable() {
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(
         folder.join("Level.sav"),
-        common::savegame_common::worlds::couple_level("SheepBall", "PinkCat"),
+        common::savegame_common::worlds::couple_at_base_level("SheepBall", "PinkCat"),
     )
     .unwrap();
     let folder = folder.to_str().unwrap().to_owned();
@@ -99,6 +100,42 @@ fn find_all_breedable() {
     assert_eq!(titles(), first);
     assert_eq!(count(&groups()), total);
     assert_eq!(tools.get_message(), "");
+
+    // The pin beside an owned Pal's place shows where it is. Escape closes that window, and
+    // only the next one closes the tool.
+    let places = app.ui.global::<Places>();
+    let lamball = groups()[0]
+        .cards
+        .iter()
+        .find(|c| c.name == "Lamball")
+        .unwrap();
+    assert_eq!(lamball.owned.place, "A base, slot (2,2)");
+    tools.invoke_show_place(lamball.owned.pal);
+    screen.advance(100);
+    assert!(places.get_visible() && places.get_has_map());
+    let shown = places.get_pals().row_data(0).unwrap();
+    assert_eq!(shown.name, "Lamball ♂");
+    assert_eq!(shown.place, lamball.owned.place);
+    assert_eq!(shown.owner, lamball.owned.owner);
+    screen.press_escape();
+    screen.advance(100);
+    assert!(!places.get_visible());
+    assert!(tools.get_visible(), "only the map closed");
+    // A real click on a pin: the first card's, beside its place.
+    let mut clicked = false;
+    for y in (180..260).step_by(4) {
+        for x in (330..420).step_by(6) {
+            if !clicked {
+                screen.click(x as f32, y as f32);
+                clicked = places.get_visible();
+            }
+        }
+    }
+    assert!(clicked, "a pin on the first card");
+    screen.advance(100);
+    screen.press_escape();
+    screen.advance(100);
+    assert!(!places.get_visible() && tools.get_visible());
 
     // Its own boxes: they change here, not on the Filters tab or in a search's settings,
     // and the answer waits for Run.

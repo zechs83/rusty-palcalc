@@ -9,6 +9,7 @@ import { Theme, MutedText, ColorButton, Panel, Check, SearchDropDown, DropItem, 
 import { TreeRowItem, ContainerItem, SourcePalsList } from "filters.slint";
 import { MenuRow } from "help_menu.slint";
 import { SolveHelp } from "solve.slint";
+import { Places, PlacePin } from "places.slint";
 
 // A parent, or the best owned Pal of a species. An empty `place` means it has to be bred
 // first (for a parent), or that there's nothing to show.
@@ -18,6 +19,8 @@ export struct ToolPalItem {
     owner: string,
     place: string,
     details: string,
+    // Which of the save's Pals it is, for the Pal Location window.
+    pal: int,
 }
 
 export struct BreedableCardItem {
@@ -100,6 +103,8 @@ export global Tools {
     callback reversers-toggled();
     callback tree-clicked(guild: int, player: int);
     callback container-clicked(index: int);
+    // Opens the Pal Location window.
+    callback show-place(pal: int);
 }
 
 // The Tools button and its menu, which opens below it, lined up on its right edge.
@@ -153,16 +158,38 @@ component SmallText inherits Text {
     overflow: elide;
 }
 
-// Who holds an owned Pal and where, with the rest in a tooltip.
+// Who holds an owned Pal and where, with a pin that shows the place. The card's tooltip
+// has the rest.
 component PalPlace inherits VerticalLayout {
     in property <ToolPalItem> pal;
     if root.pal.owner != "": SmallText {
         text: root.pal.owner;
         color: Theme.muted;
     }
-    SmallText {
-        text: root.pal.place;
-        color: Theme.muted;
+    HorizontalLayout {
+        spacing: 3px;
+        pin := Rectangle {
+            width: 14px;
+            horizontal-stretch: 0;
+            accessible-role: button;
+            accessible-label: "Show where " + root.pal.name + " is";
+            accessible-action-default => { Tools.show-place(root.pal.pal); }
+            PlacePin {
+                width: 13px;
+                height: 13px;
+                opacity: area.has-hover ? 1 : 0.8;
+            }
+            area := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { Tools.show-place(root.pal.pal); }
+            }
+            Tooltip { text: @markdown("See where this Pal is."); }
+        }
+        SmallText {
+            horizontal-stretch: 1;
+            text: root.pal.place;
+            color: Theme.muted;
+        }
     }
 }
 
@@ -431,6 +458,9 @@ export component ToolOverlay inherits Panel {
     // A search shows other cards, so start at the top of them.
     property <string> query: Tools.query;
     changed query => { list.content-y = 0; }
+    // The Pal Location window took the keyboard; Escape works here again once it closes.
+    property <bool> covered: Places.visible;
+    changed covered => { if !self.covered { self.take-focus(); } }
     title: Tools.by-child ? "Combos By Child" : "Find All Breedable";
     panel-width: 1420px;
     panel-height: 840px;

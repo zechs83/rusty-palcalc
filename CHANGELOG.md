@@ -10,7 +10,7 @@ What changed in each version of Rusty PalCalc, newest first.
 
 ## Unreleased
 
-- **See where your Pals are.** Click the pin on an owned Pal in the breeding tree to see its slot in the Palbox, party, storage or base. For Pals at a base or in a viewing cage, it also shows the base on the world map, which you can zoom and drag.
+- **See where your Pals are.** Click the pin on an owned Pal in the breeding tree, Find All Breedable or Combos By Child to see its slot in the Palbox, party, storage or base. For Pals at a base or in a viewing cage, it also shows the base on the world map, which you can zoom and drag.
 - **See where a time comes from.** Click the time on a card in the breeding tree to see the chances for the passives and IVs, how many eggs that takes on average, and the time for laying, hatching and the parents. Paths saved by an older version need a new search first.
 - **Groups for your Target Pals** on the Breeding Dashboard, such as Workers or Combat. Make one with New Group, then drag Target Pals onto it or use the ⋮ on a card. Each group can be collapsed, renamed, deleted (its Pals are kept), and searched on its own with Queue. Groups are saved.
 - **Check for Updates** in the Help menu now works. It only looks when you click it, shows what's new, and asks before it changes anything. Choose Update now to download the new version and replace the program, or open the download page to do it yourself. Your settings, Target Pals, presets and saved paths stay.

@@ -11,12 +11,15 @@ use crate::csv_export::{english, owner_text};
 use crate::filters::speeds_breeding;
 use crate::load_save::contains_ignore_case;
 use crate::location::{Grids, format_tree_location};
+use crate::map::PalPlace;
 use crate::remembered::dotnet_trim;
 use crate::tree::gender_symbol;
 
 /// An owned Pal on a card: a parent to use, or the best one of an owned species.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OwnedCard {
+    /// Its place in the save's Pals, for [`Prepared::place`].
+    pub pal: usize,
     pub gender_symbol: String,
     /// "Owned by …", or empty (Global Palbox).
     pub owner: String,
@@ -227,12 +230,27 @@ impl Prepared {
         details.extend((!owner.is_empty()).then(|| owner.clone()));
         details.push(place.clone());
         OwnedCard {
+            pal: self.places[i],
             gender_symbol,
             owner,
             place,
             ivs: [pal.iv_hp, pal.iv_shot, pal.iv_defense].map(|iv| iv.to_string()),
             details: details.join("\n\n"),
         }
+    }
+
+    /// The Pal Location window's text, slot, and base for an [`OwnedCard`]'s Pal.
+    pub fn place(&self, pal: usize) -> Option<PalPlace> {
+        let i = self.places.iter().position(|&at| at == pal)?;
+        let card = self.owned(i);
+        let pal = self.instance(i);
+        Some(PalPlace::new(
+            format!("{} {}", self.name(pal.pal), card.gender_symbol),
+            card.owner,
+            &pal.location,
+            &self.grids,
+            Some(&self.world),
+        ))
     }
 
     /// The save's record of the Pal at `i` in the list given to the calculator.
