@@ -10,6 +10,7 @@ What changed in each version of Rusty PalCalc, newest first.
 
 ## Unreleased
 
+- **Save Inspector**, in the Tools menu. Look through every container in your save, laid out in slots as in the game: each player's party, Palbox and Dimensional Pal Storage, each base with its viewing cages, and the Global Palbox. Search all of them at once by Pal, gender, passives, attacks and IVs: Pals that don't match fade, and every container shows how many match. **All matches** lists them in one place. Click a Pal for its level, IVs, passives and attacks, and its pin to see where it is.
 - **Groups for your Passive Skill Presets**, which work like the Target Pals groups. Make one with New Group in the Presets window, then drag presets onto it or use the ⋮ on a preset. Each group can be collapsed, renamed and deleted (its presets are kept).
 - **22 built-in presets** instead of 11, sorted into Workers, Combat, Mounts, Support and Early Game. If you already have a preset list, **Add Built-in Presets** in the Presets window adds the ones you don't have. It asks first, lists the old built-in ones it will replace, and leaves the ones you made or changed alone.
 - **Clear All Presets** in the Presets window empties the list, so you can start your own.

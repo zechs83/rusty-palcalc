@@ -1,0 +1,678 @@
+// The Save Inspector: the save's containers on the left, a search over all of them, the
+// chosen container's slots (or every match in one list), and the clicked Pal's details.
+// Rust fills Inspector (src/app/inspector.rs) from palcalc-app's `inspector` module.
+import { ListView, ScrollView, Palette } from "std-widgets.slint";
+import { Theme, MutedText, Panel, SearchDropDown, DropItem, RankIcon, SpecialPassiveBackground, Button, ComboBox, LineEdit } from "widgets.slint";
+import { Places, PlacePin } from "places.slint";
+
+// A line of the container list.
+export struct InspectorRow {
+    label: string,
+    depth: int,
+    group: bool,
+    folded: bool,
+    selected: bool,
+    // Nothing in it matches the search.
+    faded: bool,
+}
+
+// One slot. `pal` is its Pal's place in the save, or -1 for an empty slot.
+export struct SlotItem {
+    pal: int,
+    name: string,
+    picture: image,
+    faded: bool,
+    expedition: bool,
+}
+
+export struct SlotTab {
+    title: string,
+    columns: int,
+    slots: [SlotItem],
+}
+
+// A line of All Pals.
+export struct InspectorPal {
+    pal: int,
+    name: string,
+    picture: image,
+    level: string,
+    ivs: string,
+    passives: string,
+    place: string,
+}
+
+export struct InspectorPassive {
+    name: string,
+    rank: int,
+}
+
+export struct InspectorDetails {
+    name: string,
+    nickname: string,
+    picture: image,
+    // "Level 12", with stars and the expedition when there are any.
+    about: string,
+    owner: string,
+    place: string,
+    hp: string,
+    attack: string,
+    defense: string,
+    passives: [InspectorPassive],
+    equipped: string,
+    attacks: string,
+}
+
+export global Inspector {
+    in property <bool> visible;
+    in property <[InspectorRow]> rows;
+    // The search boxes. The pickers are the Pal (0), the passives (1 to 4), and the
+    // attacks (5 to 8); `chosen` has their names in that order.
+    in property <[string]> chosen;
+    in property <[DropItem]> picker-items;
+    in property <int> open-picker: -1;
+    in property <int> gender;
+    in property <int> iv-mode;
+    in-out property <string> iv-hp;
+    in-out property <string> iv-attack;
+    in-out property <string> iv-defense;
+    in property <bool> searching;
+    in property <string> status;
+    // A box can't be read, or nothing matches.
+    in property <bool> status-warns;
+    // The All Pals list is showing, not one container.
+    in property <bool> all;
+    in property <[InspectorPal]> pals;
+    in property <[SlotTab]> tabs;
+    // Goes up when the search or the container changes, to show the new Pals from the top.
+    in property <int> view-run;
+    // Shown when there's nothing else to.
+    in property <string> message;
+    // The Pal whose details are shown (its place in the save), or -1.
+    in property <int> selected: -1;
+    in property <InspectorDetails> details;
+    callback open();
+    callback close();
+    callback row-clicked(index: int);
+    callback picker-opened(which: int);
+    callback picker-searched(text: string);
+    callback picker-dismissed();
+    callback picked(which: int, index: int);
+    callback cleared(which: int);
+    callback gender-picked(index: int);
+    callback iv-mode-picked(index: int);
+    callback iv-edited(which: int, text: string);
+    callback reset();
+    callback pal-clicked(pal: int);
+    // Opens the Pal Location window for the selected Pal.
+    callback show-place();
+}
+
+component Picker inherits SearchDropDown {
+    in property <int> which;
+    text: Inspector.chosen[root.which];
+    items: Inspector.picker-items;
+    active: Inspector.open-picker == root.which;
+    opened => { Inspector.picker-opened(root.which); }
+    searched(text) => { Inspector.picker-searched(text); }
+    picked(index) => { Inspector.picked(root.which, index); }
+    cleared => { Inspector.cleared(root.which); }
+    dismissed => { Inspector.picker-dismissed(); }
+}
+
+component IvBox inherits HorizontalLayout {
+    in property <string> name;
+    in property <int> which;
+    in-out property <string> value;
+    spacing: 6px;
+    width: label.preferred-width + 70px;
+    label := Text {
+        text: root.name;
+        vertical-alignment: center;
+    }
+    LineEdit {
+        width: 64px;
+        text <=> root.value;
+        label: root.name + " IV";
+        edited(text) => { Inspector.iv-edited(root.which, text); }
+    }
+}
+
+component RowLabel inherits Text {
+    width: 66px;
+    vertical-alignment: center;
+}
+
+component SearchBoxes inherits VerticalLayout {
+    spacing: 6px;
+    HorizontalLayout {
+        spacing: 10px;
+        RowLabel { text: "Pal"; }
+        pal := Picker {
+            horizontal-stretch: 1;
+            which: 0;
+            placeholder: "Any";
+            accessible-name: "Pal";
+        }
+        ComboBox {
+            width: 110px;
+            model: ["Any gender", "Male", "Female"];
+            current-index: Inspector.gender;
+            label: "Gender";
+            selected => { Inspector.gender-picked(self.current-index); }
+        }
+        ComboBox {
+            width: 104px;
+            model: ["Min IVs", "Max IVs"];
+            current-index: Inspector.iv-mode;
+            label: "Minimum or maximum IVs";
+            selected => { Inspector.iv-mode-picked(self.current-index); }
+        }
+        IvBox {
+            name: "HP";
+            which: 0;
+            value <=> Inspector.iv-hp;
+        }
+        IvBox {
+            name: "Attack";
+            which: 1;
+            value <=> Inspector.iv-attack;
+        }
+        IvBox {
+            name: "Defense";
+            which: 2;
+            value <=> Inspector.iv-defense;
+        }
+        Button {
+            text: "Reset";
+            enabled: Inspector.searching || Inspector.status-warns;
+            clicked => { Inspector.reset(); }
+            Tooltip { text: @markdown("Empty every search box."); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        RowLabel { text: "Passives"; }
+        for i in 4: Picker {
+            which: i + 1;
+            placeholder: "Any";
+            accessible-name: "Passive " + (i + 1);
+        }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        RowLabel { text: "Attacks"; }
+        for i in 4: Picker {
+            which: i + 5;
+            placeholder: "Any";
+            accessible-name: "Attack " + (i + 1);
+        }
+    }
+    // (the Tools menu gives the keyboard back as it closes; see tools.slint's SearchPals)
+    Timer {
+        interval: 10ms;
+        running: true;
+        triggered => {
+            self.running = false;
+            pal.focus();
+        }
+    }
+}
+
+component Portrait inherits Rectangle {
+    in property <image> picture;
+    height: self.width;
+    border-radius: self.width / 2;
+    background: Theme.portrait;
+    clip: true;
+    Image {
+        width: 100%;
+        height: 100%;
+        source: root.picture;
+        image-fit: contain;
+    }
+}
+
+component ContainerRow inherits Rectangle {
+    in property <InspectorRow> entry;
+    in property <int> index;
+    height: 28px;
+    border-radius: 4px;
+    background: root.entry.selected ? Palette.accent-background.transparentize(0.6)
+        : area.has-hover ? Palette.accent-background.transparentize(0.8) : transparent;
+    accessible-role: button;
+    accessible-label: root.entry.label;
+    accessible-action-default => { Inspector.row-clicked(root.index); }
+    if root.entry.group: Text {
+        x: root.entry.depth * 14px + 4px;
+        width: 14px;
+        height: 100%;
+        text: root.entry.folded ? "▸" : "▾";
+        color: Theme.muted;
+        vertical-alignment: center;
+    }
+    name := Text {
+        x: root.entry.depth * 14px + 20px;
+        width: parent.width - self.x - 4px;
+        height: 100%;
+        text: root.entry.label;
+        color: root.entry.faded ? Theme.muted : Palette.foreground;
+        font-weight: root.entry.depth == 0 ? 600 : 400;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Inspector.row-clicked(root.index); }
+        if name.preferred-width > name.width: Tooltip { text: @markdown("\{root.entry.label}"); }
+    }
+}
+
+component Slot inherits Rectangle {
+    in property <SlotItem> slot;
+    property <bool> here: root.slot.pal >= 0 && Inspector.selected == root.slot.pal;
+    width: 50px;
+    height: 50px;
+    border-radius: 25px;
+    border-width: self.here ? 3px : 1px;
+    border-color: self.here ? Palette.accent-background : Theme.muted.with-alpha(0.35);
+    background: root.slot.pal >= 0 ? Theme.portrait : Palette.foreground.with-alpha(0.04);
+    if root.slot.pal >= 0: Rectangle {
+        accessible-role: button;
+        accessible-label: root.slot.name;
+        accessible-action-default => { Inspector.pal-clicked(root.slot.pal); }
+        Rectangle {
+            x: 3px;
+            y: 3px;
+            width: 44px;
+            height: 44px;
+            border-radius: 22px;
+            clip: true;
+            opacity: root.slot.faded ? 0.2 : 1;
+            Image {
+                width: 100%;
+                height: 100%;
+                source: root.slot.picture;
+                image-fit: contain;
+            }
+        }
+        if root.slot.expedition: Image {
+            x: 34px;
+            y: 34px;
+            width: 16px;
+            height: 16px;
+            source: @image-url("../../../../PalCalc.UI/Resources/DungeonSmall.png");
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { Inspector.pal-clicked(root.slot.pal); }
+            Tooltip { text: @markdown("\{root.slot.name}"); }
+        }
+    }
+}
+
+component TabGrid inherits VerticalLayout {
+    in property <SlotTab> tab;
+    alignment: start;
+    spacing: 4px;
+    if root.tab.title != "": Text {
+        text: root.tab.title;
+        font-weight: 600;
+    }
+    Rectangle {
+        width: root.tab.columns * 54px + 8px;
+        height: Math.ceil(root.tab.slots.length / root.tab.columns) * 54px + 8px;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Theme.card-border;
+        for slot[i] in root.tab.slots: Slot {
+            x: Math.mod(i, root.tab.columns) * 54px + 6px;
+            y: Math.floor(i / root.tab.columns) * 54px + 6px;
+            slot: slot;
+        }
+    }
+}
+
+component PalLine inherits Rectangle {
+    in property <InspectorPal> pal;
+    height: 40px;
+    background: Inspector.selected == root.pal.pal ? Palette.accent-background.transparentize(0.6)
+        : area.has-hover ? Palette.accent-background.transparentize(0.85) : transparent;
+    accessible-role: button;
+    accessible-label: root.pal.name + ", " + root.pal.place;
+    accessible-action-default => { Inspector.pal-clicked(root.pal.pal); }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 16px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Portrait {
+                width: 32px;
+                picture: root.pal.picture;
+            }
+        }
+        Text {
+            width: 180px;
+            text: root.pal.name;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            width: 50px;
+            text: root.pal.level;
+            vertical-alignment: center;
+        }
+        Text {
+            width: 110px;
+            text: root.pal.ivs;
+            vertical-alignment: center;
+        }
+        passives := Text {
+            horizontal-stretch: 3;
+            min-width: 0;
+            preferred-width: 0;
+            text: root.pal.passives;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        MutedText {
+            horizontal-stretch: 2;
+            min-width: 0;
+            preferred-width: 0;
+            text: root.pal.place;
+            vertical-alignment: center;
+            wrap: no-wrap;
+            overflow: elide;
+        }
+    }
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Inspector.pal-clicked(root.pal.pal); }
+    }
+}
+
+component HeadingText inherits Text {
+    color: Theme.muted;
+    font-size: 12px;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+// The headings over All Pals, lined up with PalLine.
+component PalHeadings inherits HorizontalLayout {
+    height: 26px;
+    padding-left: 50px;
+    padding-right: 16px;
+    spacing: 10px;
+    HeadingText { width: 180px; text: "Pal"; }
+    HeadingText { width: 50px; text: "Level"; }
+    HeadingText {
+        width: 110px;
+        text: "HP / ATK / DEF";
+    }
+    HeadingText {
+        horizontal-stretch: 3;
+        min-width: 0;
+            preferred-width: 0;
+        text: "Passives";
+    }
+    HeadingText {
+        horizontal-stretch: 2;
+        min-width: 0;
+            preferred-width: 0;
+        text: "Place";
+    }
+}
+
+component PassivePill inherits Rectangle {
+    in property <InspectorPassive> passive;
+    height: 24px;
+    border-radius: 4px;
+    border-width: 1px;
+    clip: true;
+    background: root.passive.rank < 0 ? #3A1518 : #111217;
+    border-color: root.passive.rank < 0 ? #F73F3F : root.passive.rank >= 5 ? #0EFC9D
+        : root.passive.rank == 4 ? #68FFD8 : root.passive.rank > 1 ? #FFDD00 : #E6E7DF;
+    if root.passive.rank > 1: SpecialPassiveBackground { rank: root.passive.rank; }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 4px;
+        spacing: 4px;
+        Text {
+            horizontal-stretch: 1;
+            text: root.passive.name;
+            font-size: 12px;
+            color: root.passive.rank < 0 ? #FFB4B4 : root.passive.rank >= 4 ? #68FFD8
+                : root.passive.rank > 1 ? #FFD83F : #F0F0F0;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        VerticalLayout {
+            alignment: center;
+            RankIcon {
+                width: 15px;
+                height: 15px;
+                rank: root.passive.rank;
+            }
+        }
+    }
+}
+
+component Heading inherits Text {
+    font-size: 12px;
+    font-weight: 600;
+    color: Theme.muted;
+}
+
+component IvText inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> value;
+    spacing: 8px;
+    Text {
+        width: 56px;
+        text: root.name;
+    }
+    Text {
+        text: root.value;
+        font-weight: 600;
+    }
+}
+
+component PalDetails inherits Rectangle {
+    property <InspectorDetails> pal: Inspector.details;
+    height: 176px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: Theme.card-border;
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 20px;
+        HorizontalLayout {
+            width: 290px;
+            spacing: 12px;
+            VerticalLayout {
+                alignment: start;
+                Portrait {
+                    width: 64px;
+                    picture: root.pal.picture;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                preferred-width: 0;
+                alignment: start;
+                spacing: 3px;
+                Text {
+                    text: root.pal.name;
+                    font-size: 16px;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                if root.pal.nickname != "": MutedText {
+                    text: root.pal.nickname;
+                    wrap: no-wrap;
+                    overflow: elide;
+                }
+                Text {
+                    text: root.pal.about;
+                    wrap: word-wrap;
+                }
+                if root.pal.owner != "": Text {
+                    text: root.pal.owner;
+                    overflow: elide;
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    pin := Rectangle {
+                        width: 18px;
+                        height: 18px;
+                        horizontal-stretch: 0;
+                        accessible-role: button;
+                        accessible-label: "Show where " + root.pal.name + " is";
+                        accessible-action-default => { Inspector.show-place(); }
+                        PlacePin {
+                            width: 15px;
+                            height: 15px;
+                            opacity: pin-area.has-hover ? 1 : 0.8;
+                        }
+                        pin-area := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { Inspector.show-place(); }
+                        }
+                        Tooltip { text: @markdown("See where this Pal is."); }
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.pal.place;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+        VerticalLayout {
+            width: 100px;
+            alignment: start;
+            spacing: 4px;
+            Heading { text: "IVs"; }
+            IvText { name: "HP"; value: root.pal.hp; }
+            IvText { name: "Attack"; value: root.pal.attack; }
+            IvText { name: "Defense"; value: root.pal.defense; }
+        }
+        VerticalLayout {
+            width: 190px;
+            alignment: start;
+            spacing: 4px;
+            Heading { text: "Passive Skills"; }
+            if root.pal.passives.length == 0: MutedText { text: "None"; }
+            for passive in root.pal.passives: PassivePill { passive: passive; }
+        }
+        attacks := ScrollView {
+            horizontal-stretch: 1;
+            VerticalLayout {
+                width: attacks.visible-width;
+                min-height: self.preferred-height;
+                alignment: start;
+                spacing: 4px;
+                padding-right: 12px;
+                Heading { text: "Equipped Attack Skills"; }
+                Text {
+                    text: root.pal.equipped;
+                    wrap: word-wrap;
+                }
+                Heading { text: "All Attack Skills"; }
+                Text {
+                    text: root.pal.attacks;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}
+
+export component InspectorOverlay inherits Panel {
+    // The Pal Location window took the keyboard; Escape works here again once it closes.
+    property <bool> covered: Places.visible;
+    changed covered => { if !self.covered { self.take-focus(); } }
+    title: "Save Inspector";
+    panel-width: 1480px;
+    panel-height: 900px;
+    close => { Inspector.close(); }
+    escaped => { Inspector.close(); }
+    HorizontalLayout {
+        vertical-stretch: 1;
+        spacing: 12px;
+        VerticalLayout {
+            width: 290px;
+            spacing: 6px;
+            Rectangle {
+                vertical-stretch: 1;
+                border-width: 1px;
+                border-color: Theme.card-border;
+                border-radius: 6px;
+                clip: true;
+                ListView {
+                    for row[i] in Inspector.rows: ContainerRow {
+                        width: parent.width;
+                        entry: row;
+                        index: i;
+                    }
+                }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 8px;
+            SearchBoxes { }
+            Text {
+                text: Inspector.status;
+                color: Inspector.status-warns ? Theme.notice-text : Theme.muted;
+            }
+            main := Rectangle {
+                vertical-stretch: 1;
+                border-width: 1px;
+                border-color: Theme.card-border;
+                border-radius: 6px;
+                clip: true;
+                if Inspector.message != "": MutedText {
+                    text: Inspector.message;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                if Inspector.message == "" && Inspector.all: VerticalLayout {
+                    PalHeadings { }
+                    ListView {
+                        property <int> run: Inspector.view-run;
+                        changed run => { self.content-y = 0; }
+                        for pal in Inspector.pals: PalLine {
+                            width: parent.width;
+                            pal: pal;
+                        }
+                    }
+                }
+                // Tabs side by side, as many as fit. Only the ones in view are drawn: a
+                // Dimensional Pal Storage has 320.
+                if Inspector.message == "" && !Inspector.all: grid := ListView {
+                    property <int> run: Inspector.view-run;
+                    changed run => { self.content-y = 0; }
+                    property <length> tab-width: (Inspector.tabs[0].columns * 54px) + 24px;
+                    property <int> across: max(1, floor((main.width - 32px) / self.tab-width));
+                    for line in Math.ceil(Inspector.tabs.length / self.across): HorizontalLayout {
+                        alignment: start;
+                        padding: 12px;
+                        padding-bottom: 4px;
+                        spacing: 16px;
+                        for i in grid.across: VerticalLayout {
+                            alignment: start;
+                            if line * grid.across + i < Inspector.tabs.length: TabGrid {
+                                tab: Inspector.tabs[line * grid.across + i];
+                            }
+                        }
+                    }
+                }
+            }
+            if Inspector.selected >= 0: PalDetails { }
+        }
+    }
+}

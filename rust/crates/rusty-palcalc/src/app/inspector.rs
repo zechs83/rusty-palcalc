@@ -1,0 +1,467 @@
+//! The Save Inspector window (palcalc-app's `inspector` has the rules).
+
+use std::collections::HashSet;
+use std::rc::Rc;
+
+use palcalc_app::inspector::{self, ALL_PALS, Details, GENDERS, SKILL_BOXES, Search};
+use palcalc_app::search::grids;
+use palcalc_app::target::AttackOption;
+use palcalc_data::Gender;
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+
+use super::{Inner, species_rows, update_model};
+use crate::portraits::portrait;
+use crate::{
+    DropItem, Inspector, InspectorDetails, InspectorPal, InspectorPassive, InspectorRow,
+    MainWindow, SlotItem, SlotTab,
+};
+
+/// The lists the window shows, kept so a change redraws only what's different.
+pub(super) struct Models {
+    /// Every attack, for the search and its pickers.
+    attacks: Vec<AttackOption>,
+    rows: Rc<VecModel<InspectorRow>>,
+    chosen: Rc<VecModel<SharedString>>,
+    picker: Rc<VecModel<DropItem>>,
+    pals: Rc<VecModel<InspectorPal>>,
+    tabs: Rc<VecModel<SlotTab>>,
+}
+
+impl Models {
+    pub(super) fn new(db: &palcalc_data::GameData) -> Models {
+        Models {
+            attacks: inspector::attack_options(db),
+            rows: Rc::default(),
+            chosen: Rc::default(),
+            picker: Rc::default(),
+            pals: Rc::default(),
+            tabs: Rc::default(),
+        }
+    }
+
+    pub(super) fn connect(&self, ui: &MainWindow) {
+        let g = ui.global::<Inspector>();
+        g.set_rows(ModelRc::from(self.rows.clone()));
+        g.set_chosen(ModelRc::from(self.chosen.clone()));
+        g.set_picker_items(ModelRc::from(self.picker.clone()));
+        g.set_pals(ModelRc::from(self.pals.clone()));
+        g.set_tabs(ModelRc::from(self.tabs.clone()));
+    }
+}
+
+/// The open window.
+pub(super) struct Window {
+    contents: inspector::Inspector,
+    search: Search,
+    /// Which of the world's Pals match the search.
+    matches: Vec<bool>,
+    folded: HashSet<String>,
+    /// The chosen line's key.
+    shown: String,
+    /// The Pal whose details are shown.
+    selected: Option<usize>,
+    /// Bumped to scroll back to the top.
+    view_run: i32,
+    /// The open picker, or -1, and what's typed in it.
+    open_picker: i32,
+    picker_query: String,
+}
+
+impl Inner {
+    /// Opens on all of the save's Pals with an empty search, as the original's new window.
+    pub(super) fn open_inspector(&self) {
+        {
+            let mut s = self.state.borrow_mut();
+            let Some(world) = s.world.clone().filter(|_| !s.loading) else {
+                return;
+            };
+            s.inspector = Some(Window {
+                contents: inspector::Inspector::new(&world.contents),
+                search: Search::default(),
+                matches: vec![true; world.contents.pals.len()],
+                folded: HashSet::new(),
+                shown: ALL_PALS.into(),
+                selected: None,
+                view_run: 0,
+                open_picker: -1,
+                picker_query: String::new(),
+            });
+        }
+        self.push_inspector_boxes();
+        self.push_inspector();
+    }
+
+    pub(super) fn close_inspector(&self) {
+        self.state.borrow_mut().inspector = None;
+        let models = &self.inspector;
+        models.pals.set_vec(Vec::new());
+        models.tabs.set_vec(Vec::new());
+        self.push_inspector();
+    }
+
+    /// Changes the window, if it's open.
+    fn inspect(&self, change: impl FnOnce(&mut Window)) {
+        if let Some(window) = &mut self.state.borrow_mut().inspector {
+            change(window);
+        }
+    }
+
+    /// Changes the search and looks again.
+    fn inspector_search(&self, change: impl FnOnce(&mut Search)) {
+        {
+            let mut s = self.state.borrow_mut();
+            let s = &mut *s;
+            let (Some(window), Some(world)) = (&mut s.inspector, &s.world) else {
+                return;
+            };
+            change(&mut window.search);
+            window.view_run += 1;
+            window.matches = (world.contents.pals.iter())
+                .map(|pal| window.search.matches(self.db, pal))
+                .collect();
+            // Its details close when it's no longer a match, as in the original.
+            window.selected = window.selected.filter(|&pal| window.matches[pal]);
+        }
+        self.push_inspector();
+    }
+
+    /// A container's line shows it; a guild's, player's, or base's folds it.
+    pub(super) fn inspector_row_clicked(&self, index: i32) {
+        self.inspect(|window| {
+            let rows = window.rows();
+            let Some(row) = usize::try_from(index).ok().and_then(|i| rows.get(i)) else {
+                return;
+            };
+            if row.is_group {
+                if !window.folded.remove(&row.key) {
+                    window.folded.insert(row.key.clone());
+                }
+            } else if window.shown != row.key {
+                window.shown.clone_from(&row.key);
+                window.view_run += 1;
+                window.selected = None;
+            }
+        });
+        self.push_inspector();
+    }
+
+    pub(super) fn inspector_picker(&self, which: i32, query: &str) {
+        self.inspect(|window| {
+            window.open_picker = which;
+            query.clone_into(&mut window.picker_query);
+        });
+        self.push_inspector_picker();
+    }
+
+    /// The search field in the open picker's list.
+    pub(super) fn inspector_picker_searched(&self, text: &str) {
+        self.inspect(|window| text.clone_into(&mut window.picker_query));
+        self.push_inspector_picker();
+    }
+
+    /// A choice in a picker, or `None` to clear it: the Pal (0), then the passives, then
+    /// the attacks.
+    pub(super) fn inspector_picked(&self, which: i32, index: Option<i32>) {
+        let index = index.and_then(|i| usize::try_from(i).ok());
+        let Ok(which) = usize::try_from(which) else {
+            return;
+        };
+        self.inspector_search(|search| match which {
+            0 => search.pal = index.and_then(|i| Some(self.catalogs.species.get(i)?.pal)),
+            1..=SKILL_BOXES => {
+                search.passives[which - 1] =
+                    index.and_then(|i| Some(self.catalogs.passives.get(i)?.skill));
+            }
+            _ => {
+                if let Some(attack) = search.attacks.get_mut(which - 1 - SKILL_BOXES) {
+                    *attack = index.and_then(|i| Some(self.inspector.attacks.get(i)?.skill));
+                }
+            }
+        });
+    }
+
+    pub(super) fn inspector_gender_picked(&self, index: i32) {
+        let gender = usize::try_from(index).ok().and_then(|i| GENDERS.get(i));
+        self.inspector_search(|s| s.gender = gender.map_or(Gender::Wildcard, |g| g.1));
+    }
+
+    pub(super) fn inspector_iv_mode_picked(&self, index: i32) {
+        self.inspector_search(|s| s.max_ivs = index == 1);
+    }
+
+    pub(super) fn inspector_iv_edited(&self, which: i32, text: &str) {
+        self.inspector_search(|s| {
+            if let Some(iv) = usize::try_from(which).ok().and_then(|i| s.ivs.get_mut(i)) {
+                text.clone_into(iv);
+            }
+        });
+    }
+
+    pub(super) fn inspector_reset(&self) {
+        self.inspector_search(|s| *s = Search::default());
+        self.push_inspector_boxes();
+    }
+
+    /// Shows a Pal's details, or closes them on a second click.
+    pub(super) fn inspector_pal_clicked(&self, pal: i32) {
+        self.inspect(|window| {
+            let pal = usize::try_from(pal)
+                .ok()
+                .filter(|&pal| pal < window.matches.len());
+            window.selected = pal.filter(|_| window.selected != pal);
+        });
+        self.push_inspector_details();
+    }
+
+    pub(super) fn inspector_show_place(self: &Rc<Self>) {
+        let place = {
+            let s = self.state.borrow();
+            let selected = s.inspector.as_ref().and_then(|w| w.selected);
+            selected.zip(s.world.as_ref()).and_then(|(pal, world)| {
+                inspector::place(self.db, &world.contents, &grids(&s.remembered.game), pal)
+            })
+        };
+        self.open_places(Vec::from_iter(place));
+    }
+
+    /// The boxes people type in, only when they're emptied from here.
+    fn push_inspector_boxes(&self) {
+        let ui = self.ui();
+        let g = ui.global::<Inspector>();
+        g.set_iv_hp(SharedString::new());
+        g.set_iv_attack(SharedString::new());
+        g.set_iv_defense(SharedString::new());
+    }
+
+    fn push_inspector(&self) {
+        let ui = self.ui();
+        let g = ui.global::<Inspector>();
+        let models = &self.inspector;
+        {
+            let s = self.state.borrow();
+            let (Some(window), Some(world)) = (&s.inspector, &s.world) else {
+                g.set_visible(false);
+                return;
+            };
+            let (world, search) = (&world.contents, &window.search);
+            let searching = !search.is_empty();
+            let rows = window.rows();
+            let count = rows.first().map_or(0, |all| all.matches);
+            let items = rows.iter().map(|row| InspectorRow {
+                label: row.label.as_str().into(),
+                depth: row.depth as i32,
+                group: row.is_group,
+                folded: row.folded,
+                selected: row.key == window.shown,
+                faded: row.matches == 0,
+            });
+            update_model(&models.rows, items.collect());
+
+            let name = |name: Option<&str>| SharedString::from(name.unwrap_or_default());
+            let species = search.pal.map(|pal| self.db.pal(pal).name.as_str());
+            let mut chosen = vec![name(species)];
+            chosen.extend(
+                (search.passives.iter()).map(|p| name(p.map(|p| self.db.passive(p).name.as_str()))),
+            );
+            chosen.extend(
+                (search.attacks.iter()).map(|a| name(a.map(|a| self.db.attack(a).name.as_str()))),
+            );
+            update_model(&models.chosen, chosen);
+            let gender = GENDERS.iter().position(|g| g.1 == search.gender);
+            g.set_gender(gender.unwrap_or_default() as i32);
+            g.set_iv_mode(i32::from(search.max_ivs));
+
+            let bad_iv = search.ivs.iter().any(|iv| inspector::read_iv(iv).is_err());
+            g.set_searching(searching);
+            g.set_status_warns(bad_iv || (searching && count == 0));
+            g.set_status(
+                match count {
+                    _ if bad_iv => "IVs go from 0 to 100.".to_owned(),
+                    _ if !searching => format!("{} Pals in this save", world.pals.len()),
+                    0 => "No matches found".to_owned(),
+                    1 => "1 Pal matches".to_owned(),
+                    n => format!("{n} Pals match"),
+                }
+                .into(),
+            );
+
+            let grids = grids(&s.remembered.game);
+            let picture = |pal: usize| portrait(&self.db.pal(world.pals[pal].pal).internal_name);
+            let all = window.shown == ALL_PALS;
+            g.set_all(all);
+            g.set_view_run(window.view_run);
+            let pals = if all {
+                inspector::all_matches(self.db, world, &window.matches)
+                    .into_iter()
+                    .map(|i| {
+                        let d = inspector::details(self.db, world, &grids, &world.pals[i]);
+                        let passives: Vec<&str> =
+                            d.passives.iter().map(|(name, _)| name.as_str()).collect();
+                        let owner = d.owner.trim_start_matches("Owned by ");
+                        InspectorPal {
+                            pal: i as i32,
+                            name: d.name.as_str().into(),
+                            picture: picture(i),
+                            level: d.level.to_string().into(),
+                            ivs: d.ivs.map(|iv| iv.to_string()).join(" / ").into(),
+                            passives: passives.join(", ").into(),
+                            place: if owner.is_empty() {
+                                d.place.into()
+                            } else {
+                                format!("{owner}: {}", d.place).into()
+                            },
+                        }
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            let container = window.contents.container(&window.shown);
+            let tabs = container.map_or_else(Vec::new, |container| {
+                inspector::tabs(container, world, &grids, &window.matches, searching)
+            });
+            g.set_message(
+                if (all && pals.is_empty()) || (!all && tabs.is_empty()) {
+                    if searching {
+                        "No matches found"
+                    } else {
+                        "This save doesn't contain any Pals."
+                    }
+                } else {
+                    ""
+                }
+                .into(),
+            );
+            update_model(&models.pals, pals);
+            let slot = |pal: &Option<usize>| match *pal {
+                None => SlotItem {
+                    pal: -1,
+                    ..SlotItem::default()
+                },
+                Some(i) => SlotItem {
+                    pal: i as i32,
+                    name: inspector::pal_title(self.db, &world.pals[i]).into(),
+                    picture: picture(i),
+                    faded: !window.matches[i],
+                    expedition: world.pals[i].is_on_expedition,
+                },
+            };
+            let tabs = tabs.iter().enumerate().map(|(i, tab)| {
+                let slots: Vec<SlotItem> = tab.slots.iter().map(slot).collect();
+                // Changed in place, so typing in a box doesn't draw every slot again.
+                let shown = models.tabs.row_data(i).map(|shown| shown.slots);
+                let model = shown
+                    .as_ref()
+                    .and_then(|m| m.as_any().downcast_ref::<VecModel<SlotItem>>());
+                let slots = match (model, &shown) {
+                    (Some(model), Some(shown)) => {
+                        update_model(model, slots);
+                        shown.clone()
+                    }
+                    _ => ModelRc::new(VecModel::from(slots)),
+                };
+                SlotTab {
+                    title: tab.title.as_str().into(),
+                    columns: tab.columns,
+                    slots,
+                }
+            });
+            let tabs = tabs.collect();
+            update_model(&models.tabs, tabs);
+        }
+        self.push_inspector_picker();
+        self.push_inspector_details();
+        g.set_visible(true);
+    }
+
+    fn push_inspector_picker(&self) {
+        let s = self.state.borrow();
+        let Some(window) = &s.inspector else {
+            return;
+        };
+        let (open, query) = (window.open_picker, window.picker_query.as_str());
+        let item = |i: usize, label: &str, detail: &str| DropItem {
+            index: i as i32,
+            label: label.into(),
+            detail: detail.into(),
+            ..DropItem::default()
+        };
+        let items = match usize::try_from(open) {
+            Err(_) => Vec::new(),
+            Ok(0) => species_rows(&self.catalogs, query, |_| true),
+            Ok(1..=SKILL_BOXES) => (self.catalogs.passives.iter().enumerate())
+                .filter(|(_, o)| o.matches(query))
+                .map(|(i, o)| item(i, &o.name, ""))
+                .collect(),
+            Ok(_) => (self.inspector.attacks.iter().enumerate())
+                .filter(|(_, o)| o.matches(query))
+                .map(|(i, o)| item(i, &o.name, &o.element))
+                .collect(),
+        };
+        update_model(&self.inspector.picker, items);
+        self.ui().global::<Inspector>().set_open_picker(open);
+    }
+
+    fn push_inspector_details(&self) {
+        let ui = self.ui();
+        let g = ui.global::<Inspector>();
+        let s = self.state.borrow();
+        let selected = s.inspector.as_ref().and_then(|w| w.selected);
+        let shown = selected.zip(s.world.as_ref());
+        if let Some((pal, world)) = shown {
+            let world = &world.contents;
+            let grids = grids(&s.remembered.game);
+            g.set_details(details_item(&inspector::details(
+                self.db,
+                world,
+                &grids,
+                &world.pals[pal],
+            )));
+        }
+        g.set_selected(shown.map_or(-1, |(pal, _)| pal as i32));
+    }
+}
+
+impl Window {
+    fn rows(&self) -> Vec<inspector::Row> {
+        self.contents
+            .rows(&self.matches, !self.search.is_empty(), &self.folded)
+    }
+}
+
+fn details_item(d: &Details) -> InspectorDetails {
+    let mut about = format!("Level {}", d.level);
+    if d.stars > 0 {
+        about.push(' ');
+        about.push_str(&"★".repeat(d.stars as usize));
+    }
+    if d.on_expedition {
+        about.push_str(" · On Expedition");
+    }
+    let list = |names: &[String]| -> SharedString {
+        if names.is_empty() {
+            "None".into()
+        } else {
+            names.join(", ").into()
+        }
+    };
+    let [hp, attack, defense] = d.ivs.map(|iv| iv.to_string().into());
+    let passives = d.passives.iter().map(|(name, rank)| InspectorPassive {
+        name: name.as_str().into(),
+        rank: *rank,
+    });
+    InspectorDetails {
+        name: d.name.as_str().into(),
+        nickname: d.nickname.as_str().into(),
+        picture: portrait(&d.internal_name),
+        about: about.into(),
+        owner: d.owner.as_str().into(),
+        place: d.place.as_str().into(),
+        hp,
+        attack,
+        defense,
+        passives: ModelRc::new(VecModel::from_iter(passives)),
+        equipped: list(&d.equipped),
+        attacks: list(&d.attacks),
+    }
+}

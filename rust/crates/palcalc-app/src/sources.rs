@@ -328,7 +328,7 @@ fn guild_for_container<'a>(
         .find(|g| eq_ignore_case(&g.id, &base.owner_guild_id))
 }
 
-fn player_label(player: &PlayerInstance) -> String {
+pub(crate) fn player_label(player: &PlayerInstance) -> String {
     if !is_blank(&player.name) {
         return dotnet_trim(&player.name).to_owned();
     }
@@ -338,7 +338,7 @@ fn player_label(player: &PlayerInstance) -> String {
     "Unnamed player".into()
 }
 
-fn guild_label(guild: &GuildInstance) -> String {
+pub(crate) fn guild_label(guild: &GuildInstance) -> String {
     if guild.internal_name == "__NO_GUILD__" || guild.id == "__UNKNOWN_ID__" {
         return "(No Guild)".into();
     }

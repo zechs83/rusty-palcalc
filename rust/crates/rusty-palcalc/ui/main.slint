@@ -14,9 +14,11 @@ import { HelpMenu, HelpButton, CrashLogNotice } from "help_menu.slint";
 import { StepTime, StepTimeOverlay } from "step_time.slint";
 import { Places, PlacesOverlay, PalPlaceItem, MapPinItem } from "places.slint";
 import { Updates, UpdatesOverlay } from "updates.slint";
+import { Inspector, InspectorOverlay, InspectorRow, SlotItem, SlotTab, InspectorPal, InspectorPassive, InspectorDetails } from "inspector.slint";
 import { Tools, ToolsButton, ToolOverlay, ToolPalItem, BreedableCardItem, ComboParentItem, ComboCardItem, ToolGroupItem } from "tools.slint";
 
-export { LoadSave, Help, Filters, Target, Dialog, Solve, Dashboard, About, PassiveSearch, HelpMenu, Tools, Updates, StepTime, Places }
+export { LoadSave, Help, Filters, Target, Dialog, Solve, Dashboard, About, PassiveSearch, HelpMenu, Tools, Updates, StepTime, Places, Inspector }
+export { InspectorRow, SlotItem, SlotTab, InspectorPal, InspectorPassive, InspectorDetails }
 export { ToolPalItem, BreedableCardItem, ComboParentItem, ComboCardItem, ToolGroupItem }
 export { PassiveSearchRow }
 export { AboutLineItem, AboutPartItem, AboutTranslationItem, LicenseItem }
@@ -204,6 +206,7 @@ export component MainWindow inherits Window {
         name: Target.preset-drag-name;
     }
     if Tools.visible: ToolOverlay { }
+    if Inspector.visible: InspectorOverlay { }
     if StepTime.visible: StepTimeOverlay { }
     if Places.visible: PlacesOverlay { }
     if Updates.visible: UpdatesOverlay { }
