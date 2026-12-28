@@ -199,7 +199,7 @@ fn tree_tab() {
     // (title, place, then the time, beside the picture)
     let (cx, cy) = to_canvas(timed.x + 90.0, timed.y + 8.0 + 2.5 * 16.0);
     hover(cx, cy);
-    assert!(dashboard.get_tree_over_time());
+    assert!(dashboard.get_tree_over_link());
     assert!(dashboard.get_tree_tip().contains("time"));
     let (x, y) = (origin.0 + cx, origin.1 + cy);
     screen.drag((x, y), (x + 60.0, y + 90.0));

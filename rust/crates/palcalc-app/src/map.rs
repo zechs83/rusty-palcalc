@@ -9,6 +9,7 @@
 use palcalc_savegame::{BaseInstance, LocationType, PalLocation, WorldContents};
 
 use crate::location::{Grids, SlotGrid, format_tree_location, slot_grid};
+use crate::tree::{ViewState, pad};
 
 /// A place on the map picture: 0 is its left or top edge, 1 its right or bottom one (C#
 /// `MapCoord.NormalizedFromWorldCoord`).
@@ -113,6 +114,134 @@ pub fn pins(places: &[PalPlace]) -> Vec<MapPoint> {
     pins
 }
 
+/// The zoom and position of the map in its window. The picture is square and measures
+/// [`MAP_SIZE`] at zoom 1; the frame is measured in the window's pixels.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MapView {
+    view: ViewState,
+    frame: (f64, f64),
+    pins: Vec<MapPoint>,
+    /// The user zoomed or dragged, so a resize keeps their view.
+    moved: bool,
+}
+
+const MAP_SIZE: f64 = 1000.0;
+/// How far a single pin is zoomed in, from the whole map (as in the original).
+const PIN_ZOOM: f64 = 3.5;
+/// The picture is drawn at most twice its own size (4096 pixels).
+const MOST_ZOOM: f64 = 8.192;
+
+impl MapView {
+    pub fn new(pins: Vec<MapPoint>) -> MapView {
+        MapView {
+            view: ViewState::IDENTITY,
+            frame: (0.0, 0.0),
+            pins,
+            moved: false,
+        }
+    }
+
+    pub fn pins(&self) -> &[MapPoint] {
+        &self.pins
+    }
+
+    /// The zoom that shows the whole map.
+    fn whole_zoom(&self) -> f64 {
+        (self.frame.0.min(self.frame.1) / MAP_SIZE).min(MOST_ZOOM)
+    }
+
+    /// The window was laid out or changed size.
+    pub fn resize(&mut self, width: f64, height: f64) {
+        self.frame = (width.max(1.0), height.max(1.0));
+        if self.moved {
+            self.view.zoom = self.view.zoom.max(self.whole_zoom());
+            self.view = self
+                .view
+                .clamp_to(MAP_SIZE, MAP_SIZE, self.frame.0, self.frame.1);
+        } else {
+            self.show_pins();
+        }
+    }
+
+    pub fn show_whole(&mut self) {
+        self.moved = true;
+        self.look_at(MapPoint { x: 0.5, y: 0.5 }, self.whole_zoom());
+    }
+
+    /// Zoomed in on the pin, or far enough out to show them all.
+    pub fn show_pins(&mut self) {
+        self.moved = false;
+        let span = |of: fn(&MapPoint) -> f64| {
+            let least = self.pins.iter().map(of).fold(f64::INFINITY, f64::min);
+            let most = self.pins.iter().map(of).fold(f64::NEG_INFINITY, f64::max);
+            (least, most)
+        };
+        let (left, right) = span(|p| p.x);
+        let (top, bottom) = span(|p| p.y);
+        let whole = self.whole_zoom();
+        if self.pins.is_empty() {
+            self.look_at(MapPoint { x: 0.5, y: 0.5 }, whole);
+            return;
+        }
+        // Pins far apart take up to 70% of the frame.
+        let apart = (right - left).max(bottom - top).max(0.0001);
+        let zoom = whole * PIN_ZOOM.min(0.7 / apart).max(1.0);
+        let middle = MapPoint {
+            x: (left + right) / 2.0,
+            y: (top + bottom) / 2.0,
+        };
+        self.look_at(middle, zoom.min(MOST_ZOOM));
+    }
+
+    /// Puts a point in the middle, or as near it as the map's edges allow.
+    fn look_at(&mut self, point: MapPoint, zoom: f64) {
+        let (width, height) = self.frame;
+        self.view = ViewState::clamp_scroll(
+            zoom,
+            point.x * MAP_SIZE * zoom - width / 2.0,
+            point.y * MAP_SIZE * zoom - height / 2.0,
+            MAP_SIZE,
+            MAP_SIZE,
+            width,
+            height,
+        );
+    }
+
+    /// Zooms around a point of the frame, or its middle.
+    pub fn zoom(&mut self, factor: f64, around: Option<(f64, f64)>) {
+        let (width, height) = self.frame;
+        let (x, y) = around.unwrap_or((width / 2.0, height / 2.0));
+        let limits = (self.whole_zoom(), MOST_ZOOM);
+        self.moved = true;
+        self.view = self
+            .view
+            .zoom_within(limits, factor, x, y, MAP_SIZE, MAP_SIZE, width, height);
+    }
+
+    pub fn pan(&mut self, dx: f64, dy: f64) {
+        self.moved = true;
+        self.view = self
+            .view
+            .pan(dx, dy, MAP_SIZE, MAP_SIZE, self.frame.0, self.frame.1);
+    }
+
+    /// Where the picture sits in the frame: its left, its top, and its size.
+    pub fn picture(&self) -> (f64, f64, f64) {
+        let (pad_x, pad_y) = pad(
+            MAP_SIZE,
+            MAP_SIZE,
+            self.frame.0,
+            self.frame.1,
+            self.view.zoom,
+        );
+        (
+            pad_x - self.view.scroll_x,
+            pad_y - self.view.scroll_y,
+            MAP_SIZE * self.view.zoom,
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,6 +319,76 @@ mod tests {
             let place = place(location);
             assert!(place.base.is_none() && place.grid.is_some());
             assert!(pins(&[place]).is_empty());
+        }
+    }
+
+    /// Where a point of the map is in the frame.
+    fn seen(view: &MapView, point: MapPoint) -> (f64, f64) {
+        let (x, y, size) = view.picture();
+        (x + point.x * size, y + point.y * size)
+    }
+
+    fn near(a: (f64, f64), b: (f64, f64)) -> bool {
+        (a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01
+    }
+
+    #[test]
+    fn the_map_opens_on_the_pin_and_stays_in_its_frame() {
+        let pin = MapPoint { x: 0.4, y: 0.6 };
+        let mut view = MapView::new(vec![pin]);
+        view.resize(600.0, 500.0);
+        assert!(near(seen(&view, pin), (300.0, 250.0)));
+        assert!((view.picture().2 - 1750.0).abs() < 0.01, "3.5 times 500");
+        // Until the user moves it, a new size centers the pin again.
+        view.resize(800.0, 700.0);
+        assert!(near(seen(&view, pin), (400.0, 350.0)));
+
+        // The point under the pointer stays there while zooming.
+        let at = (100.0, 650.0);
+        let (x, y, size) = view.picture();
+        let under = MapPoint {
+            x: (at.0 - x) / size,
+            y: (at.1 - y) / size,
+        };
+        view.zoom(1.5, Some(at));
+        assert!(near(seen(&view, under), at));
+
+        // No drag or zoom shows anything past the map's edges.
+        for (dx, dy) in [(1e6, 0.0), (0.0, 1e6), (-1e6, -1e6)] {
+            view.pan(dx, dy);
+            let (x, y, size) = view.picture();
+            assert!(x <= 0.0 && y <= 0.0 && x + size >= 800.0 && y + size >= 700.0);
+        }
+        for _ in 0..40 {
+            view.zoom(1.2, None);
+        }
+        assert!((view.picture().2 - 8192.0).abs() < 0.01);
+        for _ in 0..40 {
+            view.zoom(0.5, None);
+        }
+        // Zoomed out, the whole square map is in the middle of the wider frame.
+        let whole = view.picture();
+        assert!(near((whole.0, whole.1), (50.0, 0.0)) && (whole.2 - 700.0).abs() < 0.01);
+        view.show_pins();
+        view.show_whole();
+        assert_eq!(view.picture(), whole);
+    }
+
+    #[test]
+    fn pins_near_an_edge_or_far_apart_are_all_shown() {
+        for pins in [
+            vec![MapPoint { x: 0.01, y: 0.99 }],
+            vec![MapPoint { x: 0.1, y: 0.2 }, MapPoint { x: 0.9, y: 0.5 }],
+            vec![MapPoint { x: 0.5, y: 0.5 }, MapPoint { x: 0.51, y: 0.5 }],
+            vec![],
+        ] {
+            let mut view = MapView::new(pins.clone());
+            view.resize(620.0, 580.0);
+            for pin in pins {
+                let (x, y) = seen(&view, pin);
+                assert!((0.0..=620.0).contains(&x) && (0.0..=580.0).contains(&y));
+            }
+            assert!(view.picture().2 >= 580.0);
         }
     }
 }

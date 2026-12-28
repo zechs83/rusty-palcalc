@@ -55,6 +55,7 @@ use palcalc_app::load_save::{
     PalRow, Summary, add_recent, fill_from_detected, filter_rows, is_showing_selected_save,
     list_status, load_button, pal_rows, recent_entry, relabel, save_choices, summary,
 };
+use palcalc_app::map::{self, MapView, PalPlace};
 use palcalc_app::navigation::{self, NavState};
 use palcalc_app::passive_search;
 use palcalc_app::remembered::{CONTAINER_KEYS, ThemeChoice};
@@ -97,15 +98,16 @@ use slint::{
     CloseRequestResponse, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel,
 };
 
+use crate::map_picture;
 use crate::portraits::portrait;
 use crate::{
     About, AboutLineItem, AboutPartItem, AboutTranslationItem, BreedableCardItem, ComboCardItem,
     ComboParentItem, ContainerItem, Crash, Dashboard, Dialog, DropItem, Filters, HelpMenu,
-    LicenseItem, LoadSave, MainWindow, Nav, PalCheckItem, PalRowItem, PassiveSearch,
-    PassiveSearchRow, PathItem, PlayerFilesItem, PresetItem, PresetPassive, ResultTableItem,
-    SaveChoiceItem, Solve, StepTime, StepTimeRow, SurgeryItem, Target, TargetCardItem, Theme,
-    ToolGroupItem, ToolPalItem, Tools, TreeCardItem, TreePairItem, TreePassiveItem, TreeRowItem,
-    Updates,
+    LicenseItem, LoadSave, MainWindow, MapPinItem, Nav, PalCheckItem, PalPlaceItem, PalRowItem,
+    PassiveSearch, PassiveSearchRow, PathItem, Places, PlayerFilesItem, PresetItem, PresetPassive,
+    ResultTableItem, SaveChoiceItem, Solve, StepTime, StepTimeRow, SurgeryItem, Target,
+    TargetCardItem, Theme, ToolGroupItem, ToolPalItem, Tools, TreeCardItem, TreePairItem,
+    TreePassiveItem, TreeRowItem, Updates,
 };
 
 /// One fade of the results highlight. The same time as `GlowBorder` in `ui/widgets.slint`.
@@ -308,10 +310,14 @@ struct State {
     tree_tip_y: f32,
     /// The pointer is over a completion circle (regular pointer instead of the hand).
     tree_over_check: bool,
-    /// It's over a card's time.
-    tree_over_time: bool,
+    /// It's over a card's time or pin.
+    tree_over_link: bool,
     /// The "How long this takes" window, while it's open.
     step_time: Option<step_time::View>,
+    /// The Pal Location window, while it's open.
+    places: Option<PlacesWindow>,
+    /// Bumped when that window opens or closes, so a map read too late is dropped.
+    places_run: u64,
     about_open: bool,
     licenses_open: bool,
     license_index: usize,
@@ -354,6 +360,15 @@ struct ToolWindow {
     child: Option<usize>,
     child_open: bool,
     child_query: String,
+}
+
+/// The Pal Location window: one owned Pal, or a pair.
+struct PlacesWindow {
+    pals: Vec<PalPlace>,
+    /// `None` when none of them is at a base.
+    map: Option<MapView>,
+    /// The map's pictures, full and small, once they're read.
+    pictures: Option<[slint::Image; 2]>,
 }
 
 /// What the tree last drew, so a later push can skip the layout.
@@ -626,8 +641,10 @@ impl App {
                 tree_tip_x: 0.0,
                 tree_tip_y: 0.0,
                 tree_over_check: false,
-                tree_over_time: false,
+                tree_over_link: false,
                 step_time: None,
+                places: None,
+                places_run: 0,
                 about_open: false,
                 licenses_open: false,
                 license_index: 0,
@@ -980,6 +997,21 @@ fn connect(ui: &MainWindow, inner: &Rc<Inner>) {
     let updates = ui.global::<Updates>();
     on!(updates, on_check, |me| me.check_for_updates());
     on!(ui.global::<StepTime>(), on_close, |me| me.close_step_time());
+    let places = ui.global::<Places>();
+    on!(places, on_close, |me| me.close_places());
+    on!(places, on_map_frame, |me, width, height| me
+        .move_map(|map| map.resize(width.into(), height.into())));
+    on!(places, on_map_pan, |me, dx, dy| me
+        .move_map(|map| map.pan(dx.into(), dy.into())));
+    on!(places, on_map_wheel, |me, delta, x, y| me.move_map(|map| {
+        // One notch is 60 pixels, and zooms 1.2 times as in the original.
+        let factor = 1.2_f64.powf(f64::from(delta) / 60.0);
+        map.zoom(factor, Some((x.into(), y.into())));
+    }));
+    on!(places, on_map_zoom, |me, factor| me
+        .move_map(|map| map.zoom(factor.into(), None)));
+    on!(places, on_map_whole, |me| me.move_map(MapView::show_whole));
+    on!(places, on_map_pins, |me| me.move_map(MapView::show_pins));
     on!(updates, on_update, |me| me.download_update());
     on!(updates, on_restart, |me| me.restart_updated());
     on!(updates, on_open_page, |me| {
@@ -2370,7 +2402,7 @@ impl Inner {
         s.tree_press = None;
         s.tree_tip.clear();
         s.tree_over_check = false;
-        s.tree_over_time = false;
+        s.tree_over_link = false;
         s.tree_stamp = None;
         s.tree_view = ViewState::IDENTITY;
         s.tree_user_adjusted = false;
@@ -4016,7 +4048,7 @@ impl Inner {
                 s.tree_press = None;
                 s.tree_tip.clear();
                 s.tree_over_check = false;
-                s.tree_over_time = false;
+                s.tree_over_link = false;
             }
             Self::apply_tree_view(&mut s);
         }
@@ -4154,7 +4186,7 @@ impl Inner {
         d.set_tree_tip_x(s.tree_tip_x);
         d.set_tree_tip_y(s.tree_tip_y);
         d.set_tree_over_check(s.tree_over_check);
-        d.set_tree_over_time(s.tree_over_time);
+        d.set_tree_over_link(s.tree_over_link);
         drop(s);
         update_model(&self.tree_card_model, cards);
     }
@@ -4175,13 +4207,14 @@ impl Inner {
         )
     }
 
-    /// The completion circle or time under a tree point.
+    /// The completion circle, time or pin under a tree point.
     fn tree_hit(&self, x: f32, y: f32) -> Option<TreePress> {
         let (tx, ty) = self.tree_point(x, y);
         let layout = &self.state.borrow().tree_layout;
         tree::hit_check(layout, tx, ty)
             .map(TreePress::Check)
             .or_else(|| tree::hit_time(layout, tx, ty).map(|node| TreePress::Time(node.step)))
+            .or_else(|| tree::hit_pin(layout, tx, ty).map(|node| TreePress::Pin(node.step)))
     }
 
     fn tree_press(&self, x: f32, y: f32) -> bool {
@@ -4190,7 +4223,7 @@ impl Inner {
         hit.is_some()
     }
 
-    fn tree_release(&self, x: f32, y: f32) {
+    fn tree_release(self: &Rc<Self>, x: f32, y: f32) {
         let pressed = self.state.borrow_mut().tree_press.take();
         if pressed != self.tree_hit(x, y) {
             return;
@@ -4207,6 +4240,7 @@ impl Inner {
                 self.push_tree();
             }
             Some(TreePress::Time(step)) => self.open_step_time(step),
+            Some(TreePress::Pin(step)) => self.open_card_places(step),
         }
     }
 
@@ -4247,21 +4281,171 @@ impl Inner {
         g.set_rows(ModelRc::new(VecModel::from_iter(rows)));
     }
 
-    /// Hover text for the pill, picture, name or time under the pointer, and whether it is
+    /// Shows where an owned card's Pal is, or both Pals of a pair.
+    fn open_card_places(self: &Rc<Self>, step: usize) {
+        let pals = {
+            let s = self.state.borrow();
+            let Some(solution) = &s.shown.solution else {
+                return;
+            };
+            let Some(node) = s.tree_layout.nodes.iter().find(|n| n.step == step) else {
+                return;
+            };
+            let grids = grids(&s.remembered.game);
+            let world = s.world.as_ref().map(|w| &w.contents);
+            let place = |source: usize, title: &str, symbol: &str, owner: &str| {
+                let pal = s.shown.pals.get(source)?;
+                Some(PalPlace::new(
+                    format!("{title} {symbol}").trim_end().to_owned(),
+                    owner.to_owned(),
+                    &pal.location,
+                    &grids,
+                    world,
+                ))
+            };
+            let title = node.title_text.as_str();
+            match solution.steps.get(step).map(|s| &s.kind) {
+                Some(StepKind::Owned(owned)) => {
+                    let symbol = &node.gender_symbol;
+                    Vec::from_iter(place(owned.source, title, symbol, &node.owner_text))
+                }
+                Some(StepKind::CompositeOwned { male, female }) => [male, female]
+                    .iter()
+                    .zip(&node.pair)
+                    .filter_map(|(pal, side)| {
+                        place(pal.source, title, &side.gender_symbol, &side.owner_text)
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            }
+        };
+        self.open_places(pals);
+    }
+
+    /// Opens the Pal Location window, and reads the map if one of these is at a base.
+    fn open_places(self: &Rc<Self>, pals: Vec<PalPlace>) {
+        if pals.is_empty() {
+            return;
+        }
+        let pins = map::pins(&pals);
+        let has_map = !pins.is_empty();
+        let run = {
+            let mut s = self.state.borrow_mut();
+            s.places = Some(PlacesWindow {
+                pals,
+                map: has_map.then(|| MapView::new(pins)),
+                pictures: None,
+            });
+            s.places_run += 1;
+            s.places_run
+        };
+        self.push_places();
+        if !has_map {
+            return;
+        }
+        self.spawn(
+            map_picture::read,
+            |_| {},
+            move |me, pixels| {
+                {
+                    let mut s = me.state.borrow_mut();
+                    if s.places_run != run {
+                        return;
+                    }
+                    if let Some(window) = &mut s.places {
+                        window.pictures = Some(pixels.into_pictures());
+                    }
+                }
+                me.push_map();
+            },
+        );
+    }
+
+    fn close_places(&self) {
+        {
+            let mut s = self.state.borrow_mut();
+            s.places = None;
+            s.places_run += 1;
+        }
+        self.push_places();
+    }
+
+    fn move_map(&self, change: impl FnOnce(&mut MapView)) {
+        if let Some(map) = self
+            .state
+            .borrow_mut()
+            .places
+            .as_mut()
+            .and_then(|w| w.map.as_mut())
+        {
+            change(map);
+        }
+        self.push_map();
+    }
+
+    fn push_places(&self) {
+        let ui = self.ui();
+        let g = ui.global::<Places>();
+        {
+            let s = self.state.borrow();
+            if let Some(window) = &s.places {
+                let rows = window.pals.iter().filter_map(|p| Some(p.grid?.rows)).max();
+                g.set_rows(rows.unwrap_or(0));
+                g.set_has_map(window.map.is_some());
+                let pals = window.pals.iter().map(pal_place_item);
+                g.set_pals(ModelRc::new(VecModel::from_iter(pals)));
+                let pins = window.map.iter().flat_map(MapView::pins);
+                g.set_pins(ModelRc::new(VecModel::from_iter(pins.map(|p| {
+                    MapPinItem {
+                        x: p.x as f32,
+                        y: p.y as f32,
+                    }
+                }))));
+            }
+        }
+        self.push_map();
+        let open = self.state.borrow().places.is_some();
+        g.set_visible(open);
+    }
+
+    /// The map's pictures and position. Closing the window lets go of the pictures.
+    fn push_map(&self) {
+        let ui = self.ui();
+        let g = ui.global::<Places>();
+        let s = self.state.borrow();
+        let window = s.places.as_ref();
+        let pictures = window.and_then(|w| w.pictures.as_ref());
+        let [full, small] = pictures.cloned().unwrap_or_default();
+        g.set_reading(pictures.is_none());
+        g.set_map(full);
+        g.set_small_map(small);
+        if let Some(map) = window.and_then(|w| w.map.as_ref()) {
+            let (x, y, size) = map.picture();
+            g.set_map_x(x as f32);
+            g.set_map_y(y as f32);
+            g.set_map_size(size as f32);
+            let scale = f64::from(ui.window().scale_factor());
+            g.set_sharp(map_picture::needs_full(size * scale));
+        }
+    }
+
+    /// Hover text for the pill, picture, name, time or pin under the pointer, and whether it is
     /// on a completion circle.
     fn tree_hover(&self, x: f32, y: f32) {
         let (tx, ty) = self.tree_point(x, y);
-        let (tip, over_check, over_time) = {
+        let (tip, over_check, over_link) = {
             let s = self.state.borrow();
-            let over_time = tree::hit_time(&s.tree_layout, tx, ty).is_some();
+            let link_tip = tree::hit_time(&s.tree_layout, tx, ty)
+                .map(|_| tree::TIME_TIP)
+                .or_else(|| tree::hit_pin(&s.tree_layout, tx, ty).map(|_| tree::PIN_TIP));
             (
                 tree::hit_pill(&s.tree_layout, tx, ty)
                     .or_else(|| tree::hit_dex(&s.tree_layout, tx, ty))
-                    .or(over_time.then_some(tree::TIME_TIP))
+                    .or(link_tip)
                     .unwrap_or("")
                     .to_string(),
                 tree::hit_check(&s.tree_layout, tx, ty).is_some(),
-                over_time,
+                link_tip.is_some(),
             )
         };
         {
@@ -4275,7 +4459,7 @@ impl Inner {
             }
             s.tree_tip = tip;
             s.tree_over_check = over_check;
-            s.tree_over_time = over_time;
+            s.tree_over_link = over_link;
             s.tree_tip_x = x;
             s.tree_tip_y = y;
         }
@@ -4290,7 +4474,7 @@ impl Inner {
             }
             s.tree_tip.clear();
             s.tree_over_check = false;
-            s.tree_over_time = false;
+            s.tree_over_link = false;
         }
         self.push_tree_hover();
     }
@@ -4304,7 +4488,7 @@ impl Inner {
         d.set_tree_tip_x(s.tree_tip_x);
         d.set_tree_tip_y(s.tree_tip_y);
         d.set_tree_over_check(s.tree_over_check);
-        d.set_tree_over_time(s.tree_over_time);
+        d.set_tree_over_link(s.tree_over_link);
     }
 
     fn open_about(&self) {
@@ -4862,6 +5046,8 @@ enum TreePress {
     Check(i32),
     /// A card's time, by the step it shows.
     Time(usize),
+    /// An owned card's pin, by its step.
+    Pin(usize),
 }
 
 /// One search handed to the background thread: the request, and the Pals its text names.
@@ -5043,6 +5229,32 @@ fn owner_names(world: Option<&LoadedWorld>) -> Vec<(String, String)> {
     names
 }
 
+fn pal_place_item(pal: &PalPlace) -> PalPlaceItem {
+    let (columns, rows, slot) = pal.grid.map_or((0, 0, 0), |g| {
+        (g.columns, g.rows, (g.row - 1) * g.columns + g.column - 1)
+    });
+    PalPlaceItem {
+        name: pal.name.as_str().into(),
+        owner: pal.owner.as_str().into(),
+        place: pal.place.as_str().into(),
+        coords: pal
+            .base
+            .as_ref()
+            .map(|(_, text)| format!("Map {text}"))
+            .unwrap_or_default()
+            .into(),
+        tab: pal
+            .grid
+            .and_then(|g| g.tab)
+            .map(|tab| format!("Tab {tab}"))
+            .unwrap_or_default()
+            .into(),
+        columns,
+        rows,
+        slot,
+    }
+}
+
 fn tree_card_item(node: &tree::TreeNode) -> TreeCardItem {
     let image = portrait(&node.internal_name);
     TreeCardItem {
@@ -5066,6 +5278,7 @@ fn tree_card_item(node: &tree::TreeNode) -> TreeCardItem {
         location: node.location_text.as_str().into(),
         detail: node.detail_text.as_str().into(),
         timed: tree::time_rect(node).is_some(),
+        placed: node.placed,
         iv_hp: node.iv_hp.as_str().into(),
         iv_attack: node.iv_attack.as_str().into(),
         iv_defense: node.iv_defense.as_str().into(),
