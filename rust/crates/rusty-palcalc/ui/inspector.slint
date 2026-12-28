@@ -4,6 +4,7 @@
 import { ListView, ScrollView, Palette } from "std-widgets.slint";
 import { Theme, MutedText, Panel, SearchDropDown, DropItem, RankIcon, SpecialPassiveBackground, Button, ComboBox, LineEdit } from "widgets.slint";
 import { Places, PlacePin } from "places.slint";
+import { Dialog } from "target.slint";
 
 // A line of the container list.
 export struct InspectorRow {
@@ -16,13 +17,17 @@ export struct InspectorRow {
     faded: bool,
 }
 
-// One slot. `pal` is its Pal's place in the save, or -1 for an empty slot.
+// One slot. `pal` is its Pal's place in the save, or -1 for an empty slot or a custom Pal
+// that isn't ready for searches. `custom` is its place in a custom container, or -1.
 export struct SlotItem {
     pal: int,
     name: string,
     picture: image,
     faded: bool,
     expedition: bool,
+    custom: int,
+    // The + after a custom container's Pals.
+    add: bool,
 }
 
 export struct SlotTab {
@@ -67,7 +72,8 @@ export global Inspector {
     in property <bool> visible;
     in property <[InspectorRow]> rows;
     // The search boxes. The pickers are the Pal (0), the passives (1 to 4), and the
-    // attacks (5 to 8); `chosen` has their names in that order.
+    // attacks (5 to 8), then the editor's: the Pal (9), the passives (10 to 13), and the
+    // attacks (14 to 19). `chosen` has their names in that order.
     in property <[string]> chosen;
     in property <[DropItem]> picker-items;
     in property <int> open-picker: -1;
@@ -90,7 +96,31 @@ export global Inspector {
     in property <string> message;
     // The Pal whose details are shown (its place in the save), or -1.
     in property <int> selected: -1;
+    in property <bool> details-open;
     in property <InspectorDetails> details;
+    // The container on screen was made by the user.
+    in property <bool> custom;
+    // The custom Pal in the editor, and its place in the container on screen (or -1).
+    in property <bool> editor-open;
+    in property <int> editing: -1;
+    in property <string> editor-container;
+    in property <image> editor-picture;
+    in property <string> editor-note;
+    in property <int> own-gender;
+    in-out property <string> own-iv-hp;
+    in-out property <string> own-iv-attack;
+    in-out property <string> own-iv-defense;
+    // Goes up when + was clicked: the new Pal's box takes the keyboard.
+    in-out property <int> new-pal-run;
+    in-out property <int> new-pal-seen;
+    callback new-container();
+    callback rename-container();
+    callback delete-container();
+    callback add-pal();
+    callback custom-clicked(custom: int);
+    callback own-gender-picked(index: int);
+    callback own-iv-edited(which: int, text: string);
+    callback remove-pal();
     callback open();
     callback close();
     callback row-clicked(index: int);
@@ -124,6 +154,7 @@ component IvBox inherits HorizontalLayout {
     in property <string> name;
     in property <int> which;
     in-out property <string> value;
+    callback edited(text: string);
     spacing: 6px;
     width: label.preferred-width + 70px;
     label := Text {
@@ -134,7 +165,7 @@ component IvBox inherits HorizontalLayout {
         width: 64px;
         text <=> root.value;
         label: root.name + " IV";
-        edited(text) => { Inspector.iv-edited(root.which, text); }
+        edited(text) => { root.edited(text); }
     }
 }
 
@@ -172,16 +203,19 @@ component SearchBoxes inherits VerticalLayout {
             name: "HP";
             which: 0;
             value <=> Inspector.iv-hp;
+            edited(text) => { Inspector.iv-edited(self.which, text); }
         }
         IvBox {
             name: "Attack";
             which: 1;
             value <=> Inspector.iv-attack;
+            edited(text) => { Inspector.iv-edited(self.which, text); }
         }
         IvBox {
             name: "Defense";
             which: 2;
             value <=> Inspector.iv-defense;
+            edited(text) => { Inspector.iv-edited(self.which, text); }
         }
         Button {
             text: "Reset";
@@ -270,17 +304,45 @@ component ContainerRow inherits Rectangle {
 
 component Slot inherits Rectangle {
     in property <SlotItem> slot;
-    property <bool> here: root.slot.pal >= 0 && Inspector.selected == root.slot.pal;
+    property <bool> here: root.slot.custom >= 0 ? Inspector.editing == root.slot.custom
+        : root.slot.pal >= 0 && Inspector.selected == root.slot.pal;
+    function click() {
+        if root.slot.add {
+            Inspector.add-pal();
+        } else if root.slot.custom >= 0 {
+            Inspector.custom-clicked(root.slot.custom);
+        } else {
+            Inspector.pal-clicked(root.slot.pal);
+        }
+    }
     width: 50px;
     height: 50px;
     border-radius: 25px;
     border-width: self.here ? 3px : 1px;
     border-color: self.here ? Palette.accent-background : Theme.muted.with-alpha(0.35);
     background: root.slot.pal >= 0 ? Theme.portrait : Palette.foreground.with-alpha(0.04);
+    // A custom Pal nobody chose a species for yet, or the + for another one.
+    if root.slot.pal < 0 && (root.slot.add || root.slot.custom >= 0): Rectangle {
+        accessible-role: button;
+        accessible-label: root.slot.add ? "Add a Pal" : "Pal without a species";
+        accessible-action-default => { root.click(); }
+        Text {
+            text: root.slot.add ? "+" : "?";
+            font-size: 22px;
+            color: Theme.muted;
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.click(); }
+            Tooltip {
+                text: root.slot.add ? @markdown("Add a Pal.") : @markdown("No Pal chosen yet.");
+            }
+        }
+    }
     if root.slot.pal >= 0: Rectangle {
         accessible-role: button;
         accessible-label: root.slot.name;
-        accessible-action-default => { Inspector.pal-clicked(root.slot.pal); }
+        accessible-action-default => { root.click(); }
         Rectangle {
             x: 3px;
             y: 3px;
@@ -305,7 +367,7 @@ component Slot inherits Rectangle {
         }
         TouchArea {
             mouse-cursor: pointer;
-            clicked => { Inspector.pal-clicked(root.slot.pal); }
+            clicked => { root.click(); }
             Tooltip { text: @markdown("\{root.slot.name}"); }
         }
     }
@@ -591,9 +653,141 @@ component PalDetails inherits Rectangle {
     }
 }
 
+// A custom Pal's boxes, where a save's Pal shows its details.
+component PalEditor inherits Rectangle {
+    property <int> new-pal: Inspector.new-pal-run;
+    changed new-pal => { self.focus-new(); }
+    init => { self.focus-new(); }
+    function focus-new() {
+        if Inspector.new-pal-run != Inspector.new-pal-seen {
+            Inspector.new-pal-seen = Inspector.new-pal-run;
+            pal.focus();
+        }
+    }
+    height: 204px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: Theme.card-border;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 10px;
+            VerticalLayout {
+                alignment: center;
+                Portrait {
+                    width: 40px;
+                    picture: Inspector.editor-picture;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                preferred-width: 0;
+                min-width: 0;
+                alignment: center;
+                Text {
+                    text: "Custom Pal in " + Inspector.editor-container;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                if Inspector.editor-note != "": Text {
+                    text: Inspector.editor-note;
+                    color: Theme.notice-text;
+                    overflow: elide;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: "Remove Pal";
+                    clicked => { Inspector.remove-pal(); }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            RowLabel { text: "Pal"; }
+            pal := Picker {
+                horizontal-stretch: 1;
+                which: 9;
+                placeholder: "Choose a Pal";
+                accessible-name: "Custom Pal";
+            }
+            ComboBox {
+                width: 110px;
+                model: ["Male", "Female"];
+                current-index: Inspector.own-gender;
+                label: "Custom Pal gender";
+                selected => { Inspector.own-gender-picked(self.current-index); }
+            }
+            IvBox {
+                name: "HP";
+                which: 0;
+                value <=> Inspector.own-iv-hp;
+                edited(text) => { Inspector.own-iv-edited(self.which, text); }
+            }
+            IvBox {
+                name: "Attack";
+                which: 1;
+                value <=> Inspector.own-iv-attack;
+                edited(text) => { Inspector.own-iv-edited(self.which, text); }
+            }
+            IvBox {
+                name: "Defense";
+                which: 2;
+                value <=> Inspector.own-iv-defense;
+                edited(text) => { Inspector.own-iv-edited(self.which, text); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            RowLabel { text: "Passives"; }
+            for i in 4: Picker {
+                which: i + 10;
+                placeholder: "None";
+                accessible-name: "Custom Pal passive " + (i + 1);
+            }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            RowLabel { text: "Attacks"; }
+            for i in 6: Picker {
+                which: i + 14;
+                placeholder: "None";
+                accessible-name: "Custom Pal attack " + (i + 1);
+            }
+        }
+    }
+}
+
+// Over a custom container's slots.
+component CustomHeader inherits HorizontalLayout {
+    spacing: 8px;
+    MutedText {
+        horizontal-stretch: 1;
+        text: "Pals you add here are used like your own while \"Custom containers\" is checked on the Filters tab. They're kept by Rusty PalCalc and never change your save.";
+        vertical-alignment: center;
+    }
+    VerticalLayout {
+        alignment: center;
+        Button {
+            text: "Rename";
+            clicked => { Inspector.rename-container(); }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        Button {
+            text: "Delete";
+            clicked => { Inspector.delete-container(); }
+        }
+    }
+}
+
 export component InspectorOverlay inherits Panel {
-    // The Pal Location window took the keyboard; Escape works here again once it closes.
-    property <bool> covered: Places.visible;
+    // The Pal Location window or a name box took the keyboard; Escape works here again
+    // once it closes.
+    property <bool> covered: Places.visible || Dialog.visible;
     changed covered => { if !self.covered { self.take-focus(); } }
     title: "Save Inspector";
     panel-width: 1480px;
@@ -620,6 +814,11 @@ export component InspectorOverlay inherits Panel {
                     }
                 }
             }
+            Button {
+                text: "New Custom Container…";
+                clicked => { Inspector.new-container(); }
+                Tooltip { text: @markdown("Add Pals that aren't in your save, to use in searches."); }
+            }
         }
         VerticalLayout {
             horizontal-stretch: 1;
@@ -629,6 +828,7 @@ export component InspectorOverlay inherits Panel {
                 text: Inspector.status;
                 color: Inspector.status-warns ? Theme.notice-text : Theme.muted;
             }
+            if Inspector.custom: CustomHeader { }
             main := Rectangle {
                 vertical-stretch: 1;
                 border-width: 1px;
@@ -672,7 +872,8 @@ export component InspectorOverlay inherits Panel {
                     }
                 }
             }
-            if Inspector.selected >= 0: PalDetails { }
+            if Inspector.details-open: PalDetails { }
+            if Inspector.editor-open: PalEditor { }
         }
     }
 }

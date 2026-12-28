@@ -40,6 +40,7 @@ use palcalc_app::breedable_tool;
 use palcalc_app::builtin_presets::{self, Missing};
 use palcalc_app::combos_tool;
 use palcalc_app::csv_export;
+use palcalc_app::custom_pals::CustomPalsFile;
 use palcalc_app::dashboard::{
     CLOSE_CONFIRM, CLOSE_TITLE, EMPTY_MESSAGE, EMPTY_TITLE, Ended, RESET_CONFIRM, RESET_MESSAGE,
     RESET_TITLE, SEARCH_STOPPED_DELETED, SEARCHING, TargetPalCard, TargetPals, WAITING_CARD,
@@ -66,7 +67,9 @@ use palcalc_app::remembered::{
 };
 use palcalc_app::results::{self, ResultRow, format_results_header};
 use palcalc_app::save_export;
-use palcalc_app::saved_paths::{self, OLDER_SAVE_NOTE, PathsFile, SavedPaths};
+use palcalc_app::saved_paths::{
+    self, OLDER_CUSTOM_PALS_NOTE, OLDER_SAVE_NOTE, PathsFile, SavedPaths,
+};
 use palcalc_app::saves::{
     DetectedSave, GAME_PASS_WORLD_SELECTED, SEVERAL_GAME_PASS_WORLDS, find_saves,
     game_pass_worlds_in, home_folder, load_save, normalize_save_path,
@@ -111,6 +114,7 @@ use crate::{
     TreePassiveItem, TreeRowItem, Updates,
 };
 
+mod custom_pals;
 mod inspector;
 
 /// One fade of the results highlight. The same time as `GlowBorder` in `ui/widgets.slint`.
@@ -332,6 +336,14 @@ struct State {
     tool: Option<ToolWindow>,
     /// The Save Inspector, while it's open.
     inspector: Option<inspector::Window>,
+    /// Pals added by hand, for every world, and whether they've changed since they were
+    /// written. The loaded world's are in `world` too, after its own (app/custom_pals.rs).
+    custom: CustomPalsFile,
+    custom_dirty: bool,
+    /// How many of `world`'s Pals are the save's own.
+    save_pals: usize,
+    /// Changes with the loaded world's custom Pals.
+    custom_mark: u64,
     /// Find All Breedable's search text, cleared each time it opens.
     tool_query: String,
     /// The Show IVs box, one for each [`Tool`], kept until the app closes.
@@ -405,6 +417,8 @@ struct CardSession {
     grids: Grids,
     /// The game's timers then. `None` for paths an older version saved.
     game: Option<GameSettings>,
+    /// See [`State::custom_mark`].
+    custom_pals: u64,
 }
 
 impl CardSession {
@@ -439,7 +453,8 @@ struct QueuedSearch {
     card: TargetPalCard,
     target: SearchTarget,
     settings: SearchSettings,
-    /// Places in the save's Pal list. (Another save can't be loaded meanwhile.)
+    /// The save and custom Pals then, and which of them it uses.
+    world: Rc<LoadedWorld>,
     pals: Vec<usize>,
     grids: Grids,
     stamp: SettingsStamp,
@@ -455,6 +470,8 @@ struct SettingsStamp {
     wild: Vec<bool>,
     bred: Vec<bool>,
     players: Vec<bool>,
+    /// See [`State::custom_mark`].
+    custom_pals: u64,
 }
 
 type HeldSearch = Box<dyn FnOnce(&Rc<Inner>)>;
@@ -508,6 +525,8 @@ enum NameAction {
     /// With this card or preset in it, when given.
     NewGroup(GroupedList, Option<usize>),
     RenameGroup(GroupedList, usize),
+    NewCustomContainer,
+    RenameCustomContainer(usize),
 }
 
 /// A list sorted into groups.
@@ -550,6 +569,8 @@ impl NameAction {
             NameAction::RenamePreset(i) => validate_preset_name(presets, name, Some(i)),
             NameAction::NewGroup(list, _) => groups::name_error(list.groups(s), name, None),
             NameAction::RenameGroup(list, i) => groups::name_error(list.groups(s), name, Some(i)),
+            NameAction::NewCustomContainer => Self::custom_container_error(s, name, None),
+            NameAction::RenameCustomContainer(i) => Self::custom_container_error(s, name, Some(i)),
         }
     }
 }
@@ -563,6 +584,7 @@ enum ConfirmAction {
     AddBuiltinPresets,
     ClearPresets,
     ResetSettings,
+    DeleteCustomContainer(usize),
     /// Close the program, with searches left.
     Close,
 }
@@ -605,6 +627,7 @@ impl App {
         }
         ui.set_app_icon(app_icon());
         let mut store = Store::new(&options.data_folder);
+        let custom = store.load_custom_pals();
         let mut remembered = Remembered::new(db);
         let (settings, targets, presets, mut paths) = (
             store.load_settings(),
@@ -695,6 +718,10 @@ impl App {
                 passive_search_sort: passive_search::Sort::default(),
                 tool: None,
                 inspector: None,
+                custom,
+                custom_dirty: false,
+                save_pals: 0,
+                custom_mark: 0,
                 tool_query: String::new(),
                 tool_show_ivs: [false; 2],
                 tool_sort: combos_tool::Sort::default(),
@@ -1060,6 +1087,17 @@ fn connect(ui: &MainWindow, inner: &Rc<Inner>) {
     on!(save, on_pal_clicked, |me, pal| me
         .inspector_pal_clicked(pal));
     on!(save, on_show_place, |me| me.inspector_show_place());
+    on!(save, on_new_container, |me| me.new_custom_container());
+    on!(save, on_rename_container, |me| me.rename_custom_container());
+    on!(save, on_delete_container, |me| me.delete_custom_container());
+    on!(save, on_add_pal, |me| me.add_custom_pal());
+    on!(save, on_custom_clicked, |me, pal| me
+        .custom_slot_clicked(pal));
+    on!(save, on_own_gender_picked, |me, i| me
+        .custom_gender_picked(i));
+    on!(save, on_own_iv_edited, |me, which, text| me
+        .custom_iv_edited(which, &text));
+    on!(save, on_remove_pal, |me| me.remove_custom_pal());
     let solve = ui.global::<Solve>();
     on!(solve, on_box_edited, |me, which, text| me
         .box_edited(which, &text));
@@ -1322,6 +1360,11 @@ impl Inner {
             if s.paths_dirty {
                 Self::save_paths_now(&mut s);
             }
+            if s.custom_dirty {
+                s.custom_dirty = false;
+                let State { store, custom, .. } = &mut *s;
+                store.save_custom_pals(custom);
+            }
         }
         self.push();
     }
@@ -1346,6 +1389,7 @@ impl Inner {
                 let saved = SavedPaths {
                     world_folder: world.world_folder.to_string_lossy().into_owned(),
                     save_modified_ms: saved_paths::modified_ms(world.last_modified),
+                    custom_pals: session.custom_pals,
                     selected: session.selected,
                     outcome: session.outcome.clone(),
                     status: session.status.clone(),
@@ -1396,6 +1440,8 @@ impl Inner {
             let mut outcome = saved.outcome.clone();
             if saved.save_modified_ms != modified {
                 outcome = format!("{outcome} {OLDER_SAVE_NOTE}");
+            } else if saved.custom_pals != s.custom_mark {
+                outcome = format!("{outcome} {OLDER_CUSTOM_PALS_NOTE}");
             }
             let session = CardSession {
                 ended: Ended::Fine,
@@ -1409,6 +1455,7 @@ impl Inner {
                 pals: saved.pals.clone(),
                 grids: saved.grids.clone(),
                 game: saved.game.clone(),
+                custom_pals: saved.custom_pals,
             };
             s.sessions.insert(id, session);
         }
@@ -1548,7 +1595,9 @@ impl Inner {
                         recent_entry(&world, DateTime::now_utc()),
                     );
                     s.recent_saves.note(&world.world_folder);
+                    s.save_pals = world.contents.pals.len();
                     s.world = Some(Rc::new(world));
+                    custom_pals::place_pals(self.db, &mut s);
                     Self::restore_saved_sessions(self.db, &mut s);
                     true
                 }
@@ -1924,15 +1973,18 @@ impl Inner {
                 return;
             };
             let grids = grids(&s.remembered.game);
+            // Only what's in the save, as in the original: not Pals added by hand.
+            let mut contents = world.contents.clone();
+            contents.pals.truncate(s.save_pals);
             let text = csv_export::export(
-                &world.contents,
+                &contents,
                 self.db,
                 &grids,
                 &csv_export::list_separator(),
                 csv_export::NEWLINE,
             );
             let text = format!("{}{text}", csv_export::BOM);
-            (text, world.contents.pals.len())
+            (text, contents.pals.len())
         };
         let pick = self.options.pick_csv.clone();
         self.spawn(
@@ -2432,6 +2484,18 @@ impl Inner {
                     drop(s);
                     return self.groups_changed(list);
                 }
+                NameAction::NewCustomContainer => {
+                    s.dialog = TargetDialog::None;
+                    drop(s);
+                    self.add_custom_container(&text);
+                    return self.push_target();
+                }
+                NameAction::RenameCustomContainer(i) => {
+                    s.dialog = TargetDialog::None;
+                    drop(s);
+                    self.apply_container_name(i, &text);
+                    return self.push_target();
+                }
                 NameAction::RenamePreset(i) => {
                     let old = GroupedList::Presets.id(&s, i).unwrap_or_default();
                     rename_preset(&mut s.remembered.presets, i, &text);
@@ -2499,6 +2563,10 @@ impl Inner {
                 self.presets_changed();
             }
             ConfirmAction::ResetSettings => self.apply_reset(),
+            ConfirmAction::DeleteCustomContainer(i) => {
+                self.remove_custom_container(i);
+                self.push_target();
+            }
             ConfirmAction::Close => self.close_window(),
         }
     }
@@ -3236,6 +3304,7 @@ impl Inner {
                 .iter()
                 .flat_map(|g| g.players.iter().map(|p| p.checked))
                 .collect(),
+            custom_pals: s.custom_mark,
         }
     }
 
@@ -3420,6 +3489,7 @@ impl Inner {
             card,
             target: search_target(target, &self.catalogs)?,
             settings: search_settings(&s.remembered, &limits),
+            world: s.world.clone()?,
             pals: searched_pals(s, target, &self.catalogs, self.db),
             grids: grids(&s.remembered.game),
             stamp: Self::settings_stamp(s),
@@ -3541,11 +3611,11 @@ impl Inner {
             .solver
             .clone()
             .ok_or("The solver's game data didn't load.")?;
-        let world = s.world.clone().ok_or("No save is loaded.")?;
         let QueuedSearch {
             card,
             target,
             settings,
+            world,
             pals,
             grids,
             stamp,
@@ -3764,6 +3834,7 @@ impl Inner {
                     session.pals = pals;
                     session.grids = grids;
                     session.game = Some(game);
+                    session.custom_pals = search.settings.custom_pals;
                 }
                 Err(error) => {
                     session = CardSession {
