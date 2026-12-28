@@ -74,10 +74,15 @@ fn csharp_solve(scenarios: &[Value], name: &str) -> Vec<Vec<Value>> {
     runs
 }
 
-/// True when this C# answer has the same best-path numbers as Rust.
-fn same_best(solution: &Solution, csharp: &Value) -> bool {
+/// True when this C# answer has the same best-path numbers as Rust. C# can return paths slower
+/// than the limit when the target needs one gender; Rust drops those, so a C# best path over
+/// the limit counts as no path.
+fn same_best(solution: &Solution, max_effort: Ticks, csharp: &Value) -> bool {
     if csharp.get("error").is_some() {
         return false;
+    }
+    if csharp["effort"].as_i64().is_some_and(|e| e > max_effort.0) {
+        return solution.paths.is_empty();
     }
     let Some(root) = best_path(solution) else {
         return csharp["found"] == json!(false);
@@ -125,8 +130,12 @@ fn best_path(solution: &Solution) -> Option<usize> {
     })
 }
 
-fn compare_best(i: usize, solution: &Solution, answers: &[Value]) {
-    if answers.iter().any(|c| same_best(solution, c)) {
+fn compare_best(i: usize, solution: &Solution, max_effort: Ticks, answers: &[Value]) {
+    for &p in &solution.paths {
+        let effort = solution.steps[p].effort;
+        assert!(effort <= max_effort, "scenario {i}: a path over the limit");
+    }
+    if answers.iter().any(|c| same_best(solution, max_effort, c)) {
         return;
     }
     let seen: Vec<String> = answers
@@ -509,7 +518,7 @@ fn searches_match_csharp() {
                 rust_only += 1;
             }
             (Some(solution), false) => {
-                compare_best(i, &solution, answers);
+                compare_best(i, &solution, s.settings.max_effort, answers);
                 searched += 1;
                 if !solution.paths.is_empty() {
                     found += 1;
@@ -649,7 +658,7 @@ fn real_worlds_match_csharp() {
             (Some(_), true) => panic!("scenario {i}: C# failed, Rust didn't"),
             (None, false) => {}
             (Some(solution), false) => {
-                compare_best(i, &solution, answers);
+                compare_best(i, &solution, s.settings.max_effort, answers);
                 if !solution.paths.is_empty() {
                     found += 1;
                 }

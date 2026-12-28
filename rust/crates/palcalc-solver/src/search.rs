@@ -1929,6 +1929,10 @@ impl<'a> Search<'a> {
         if self.cake_policy == SpecialCakePolicy::AttacksAndPassives {
             return Ok(self.finalize_with_passive_cakes(candidates));
         }
+        // Needing one gender can make a path slower than the search's own check saw. C# leaves
+        // those in here (its window never sets a limit); the two branches above drop them.
+        let max_effort = Ticks(self.request.settings.max_effort_ticks);
+        candidates.retain(|&id| self.arena.get(id).effort <= max_effort);
 
         let mut groups: Vec<(Ticks, Vec<NodeId>)> = Vec::new();
         for id in distinct(candidates) {
