@@ -10,6 +10,7 @@ What changed in each version of Rusty PalCalc, newest first.
 
 ## Unreleased
 
+- **Check for Updates** in the Help menu now works. It only looks when you click it, shows what's new, and asks before it changes anything. Choose Update now to download the new version and replace the program, or open the download page to do it yourself. Your settings, Target Pals, presets and saved paths stay.
 - **Light theme.** The Help menu now has a Theme choice: Dark, Light, or System, which follows your desktop. Dark is still the default.
 - If exporting, browsing for a save, or one of the Tools fails unexpectedly, the program now shows what went wrong and keeps working, instead of staying stuck on that step.
 

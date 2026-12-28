@@ -22,6 +22,7 @@ fn open(data: &Path, pick: PathBuf) -> App {
         pick_csv: Arc::new(|| None),
         pick_save_zip: Arc::new(|_| None),
         pick_crash_log: Arc::new(|| None),
+        updates: palcalc_app::updates::System::none(),
         background: Background::Inline,
         save_delay: SAVE_DELAY,
     })

@@ -81,6 +81,7 @@ fn options(data: &Path, detected: Vec<DetectedSave>, pick: Option<PathBuf>) -> O
         pick_csv: Arc::new(|| None),
         pick_save_zip: Arc::new(|_| None),
         pick_crash_log: Arc::new(|| None),
+        updates: palcalc_app::updates::System::none(),
         background: Background::Inline,
         save_delay: SAVE_DELAY,
     }
@@ -447,6 +448,7 @@ fn help_menu(s: &Setup, screen: &Screen, data: &Path) {
     let pick = Arc::clone(&picked);
     let app = App::new(Options {
         pick_crash_log: Arc::new(move || pick.lock().unwrap().clone()),
+        updates: palcalc_app::updates::System::none(),
         ..options(data, Vec::new(), None)
     })
     .unwrap();
