@@ -50,6 +50,8 @@ export struct InspectorPal {
 export struct InspectorPassive {
     name: string,
     rank: int,
+    // What it does, shown on hover. Empty for none.
+    description: string,
 }
 
 export struct InspectorDetails {
@@ -176,6 +178,20 @@ component RowLabel inherits Text {
 
 component SearchBoxes inherits VerticalLayout {
     spacing: 6px;
+    HorizontalLayout {
+        spacing: 10px;
+        Text {
+            text: "Search";
+            font-size: 16px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        MutedText {
+            horizontal-stretch: 1;
+            text: "Fill in any of these boxes to find matching Pals in every container.";
+            vertical-alignment: center;
+        }
+    }
     HorizontalLayout {
         spacing: 10px;
         RowLabel { text: "Pal"; }
@@ -498,6 +514,7 @@ component PassivePill inherits Rectangle {
     border-color: root.passive.rank < 0 ? #F73F3F : root.passive.rank >= 5 ? #0EFC9D
         : root.passive.rank == 4 ? #68FFD8 : root.passive.rank > 1 ? #FFDD00 : #E6E7DF;
     if root.passive.rank > 1: SpecialPassiveBackground { rank: root.passive.rank; }
+    if root.passive.description != "": Tooltip { text: @markdown("\{root.passive.description}"); }
     HorizontalLayout {
         padding-left: 8px;
         padding-right: 4px;

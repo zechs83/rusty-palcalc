@@ -95,7 +95,7 @@ fn save_inspector() {
     assert_eq!(app.ui.global::<Target>().get_species_query(), "");
 
     // A real click on the first match shows its details; the pin shows its place.
-    screen.click(900.0, 270.0);
+    screen.click(900.0, 298.0);
     assert_eq!(g.get_selected(), g.get_pals().row_data(0).unwrap().pal);
     let details = g.get_details();
     assert!(details.name.starts_with(&species) && details.about.starts_with("Level "));

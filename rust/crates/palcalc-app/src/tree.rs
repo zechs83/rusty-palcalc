@@ -1118,7 +1118,8 @@ fn dex_text(id: PalId, species: &str) -> String {
     }
 }
 
-fn passive_description(passive: &palcalc_data::PassiveSkill) -> String {
+/// What a passive does, or empty when the game data doesn't say.
+pub(crate) fn passive_description(passive: &palcalc_data::PassiveSkill) -> String {
     if let Some(text) = passive
         .description
         .as_deref()

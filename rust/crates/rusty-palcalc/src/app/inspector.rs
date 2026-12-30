@@ -339,7 +339,7 @@ impl Inner {
                     .map(|i| {
                         let d = inspector::details(self.db, world, &grids, &world.pals[i]);
                         let passives: Vec<&str> =
-                            d.passives.iter().map(|(name, _)| name.as_str()).collect();
+                            d.passives.iter().map(|p| p.name.as_str()).collect();
                         let owner = d.owner.trim_start_matches("Owned by ");
                         InspectorPal {
                             pal: i as i32,
@@ -560,9 +560,10 @@ fn details_item(d: &Details) -> InspectorDetails {
         }
     };
     let [hp, attack, defense] = d.ivs.map(|iv| iv.to_string().into());
-    let passives = d.passives.iter().map(|(name, rank)| InspectorPassive {
-        name: name.as_str().into(),
-        rank: *rank,
+    let passives = d.passives.iter().map(|p| InspectorPassive {
+        name: p.name.as_str().into(),
+        rank: p.rank,
+        description: p.description.as_str().into(),
     });
     InspectorDetails {
         name: d.name.as_str().into(),

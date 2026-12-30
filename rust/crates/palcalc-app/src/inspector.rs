@@ -19,7 +19,7 @@ use crate::map::{PalPlace, map_coord_text};
 use crate::remembered::{eq_ignore_case, is_blank, ordinal_ignore_case};
 use crate::sources::{format_owner, guild_label, player_label};
 use crate::target::AttackOption;
-use crate::tree::gender_symbol;
+use crate::tree::{gender_symbol, passive_description};
 
 /// How many passives and attacks can be asked for at once.
 pub const SKILL_BOXES: usize = 4;
@@ -580,6 +580,16 @@ pub fn pal_title(db: &GameData, pal: &PalInstance) -> String {
     format!("{} {}", pal_label(db, pal.pal), gender_symbol(pal.gender))
 }
 
+/// One of a Pal's passives.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DetailsPassive {
+    pub name: String,
+    pub rank: i32,
+    /// What it does, as in the breeding tree's tooltips. Empty for one the game data
+    /// doesn't have.
+    pub description: String,
+}
+
 /// What the window says about one Pal.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Details {
@@ -592,8 +602,7 @@ pub struct Details {
     pub stars: i32,
     /// HP, attack, and defense.
     pub ivs: [i32; 3],
-    /// Name and rank.
-    pub passives: Vec<(String, i32)>,
+    pub passives: Vec<DetailsPassive>,
     pub equipped: Vec<String>,
     /// Every attack it can use, the equipped ones too.
     pub attacks: Vec<String>,
@@ -617,11 +626,18 @@ pub fn details(db: &GameData, world: &WorldContents, grids: &Grids, pal: &PalIns
             .passives
             .iter()
             .map(|p| {
-                let rank = match p {
-                    PassiveRef::Known(i) => db.passive(*i).rank,
-                    _ => 0,
+                let (rank, description) = match p {
+                    PassiveRef::Known(i) => {
+                        let passive = db.passive(*i);
+                        (passive.rank, passive_description(passive))
+                    }
+                    _ => (0, String::new()),
                 };
-                (db.passive_ref_name(p), rank)
+                DetailsPassive {
+                    name: db.passive_ref_name(p),
+                    rank,
+                    description,
+                }
             })
             .collect(),
         equipped: names(&pal.equipped_attacks),
@@ -900,6 +916,11 @@ mod tests {
         let db = GameData::embedded();
         let mut world = world(db);
         world.pals[4].iv_hp = 100;
+        let swift = db.passive_by_internal_name("MoveSpeed_up_3").unwrap();
+        world.pals[4].passives = vec![
+            PassiveRef::Known(swift),
+            PassiveRef::Unrecognized("New_One".into()),
+        ];
         let mut wanted = vec![false; world.pals.len()];
         for i in [0, 1, 4] {
             wanted[i] = true;
@@ -910,6 +931,9 @@ mod tests {
         assert_eq!((d.name.as_str(), d.ivs), ("Lamball ♂", [100, 60, 70]));
         assert_eq!(d.owner, "Owned by Ranchers");
         assert_eq!(d.place, "A base, slot (1,1)");
+        assert_eq!(d.passives[0].name, "Swift");
+        assert!(d.passives[0].description.contains("30%"));
+        assert_eq!(d.passives[1].description, "");
         let shown = place(db, &world, &Grids::default(), 4).unwrap();
         assert!(shown.base.is_some() && shown.grid.is_some());
     }
