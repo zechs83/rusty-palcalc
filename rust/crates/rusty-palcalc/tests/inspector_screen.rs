@@ -94,6 +94,11 @@ fn save_inspector() {
     // The Target tab's own Pal picker isn't touched.
     assert_eq!(app.ui.global::<Target>().get_species_query(), "");
 
+    // The list says what each passive does, on hover.
+    for pal in g.get_pals().iter() {
+        assert_eq!(pal.passives.is_empty(), pal.passives_tip.is_empty());
+    }
+
     // A real click on the first match shows its details; the pin shows its place.
     screen.click(900.0, 298.0);
     assert_eq!(g.get_selected(), g.get_pals().row_data(0).unwrap().pal);
@@ -135,6 +140,17 @@ fn save_inspector() {
     g.invoke_picker_opened(5);
     assert!(g.get_picker_items().row_count() > catalogs.attacks.len());
     g.invoke_picker_dismissed();
+    // A chosen passive's box says what it does; the other boxes have nothing to say.
+    let described = |which: usize| {
+        !g.get_chosen_descriptions()
+            .row_data(which)
+            .unwrap()
+            .is_empty()
+    };
+    g.invoke_picked(1, 0);
+    assert!(described(1) && !described(0) && !described(2));
+    g.invoke_cleared(1);
+    assert!(!described(1));
     g.invoke_picked(5, 0);
     assert!(!g.get_chosen().row_data(5).unwrap().is_empty());
     g.invoke_cleared(5);

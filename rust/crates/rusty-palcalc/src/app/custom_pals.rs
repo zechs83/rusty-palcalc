@@ -11,7 +11,7 @@ use palcalc_app::custom_pals::{
 };
 use palcalc_app::inspector::{ALL_PALS, custom_key, read_iv};
 use palcalc_app::remembered::ordinal_ignore_case;
-use palcalc_data::{AttackRef, GameData, PassiveRef};
+use palcalc_data::{AttackRef, GameData, PassiveIdx, PassiveRef};
 use palcalc_savegame::PalInstance;
 use slint::{ComponentHandle, SharedString};
 
@@ -67,6 +67,20 @@ pub(super) fn place_pals(db: &GameData, s: &mut State) {
         all.truncate(s.save_pals);
         all.extend(pals);
     }
+}
+
+/// The passives in the editor's boxes that the game data has.
+pub(super) fn editor_passives(db: &GameData, s: &State) -> [Option<PassiveIdx>; PASSIVE_BOXES] {
+    let mut passives = [None; PASSIVE_BOXES];
+    let names = edited(s).map_or(&[][..], |pal| pal.passives.as_slice());
+    for (passive, name) in passives.iter_mut().zip(names) {
+        if let Some(name) = name
+            && let PassiveRef::Known(p) = db.standard_passive_by_internal_name(name)
+        {
+            *passive = Some(p);
+        }
+    }
+    passives
 }
 
 /// The names in the editor's boxes: the Pal, the passives, then the attacks. One the game

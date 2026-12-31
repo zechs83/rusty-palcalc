@@ -433,6 +433,8 @@ export component SearchDropDown inherits Rectangle {
     // Why the chosen item can't be used, shown on hover while the list is closed (as the
     // original's pickers do). Empty for none.
     in property <string> warning-text;
+    // What the chosen item does, shown the same way. Empty for none.
+    in property <string> description;
     in property <string> placeholder;
     in property <[DropItem]> items;
     in property <string> accessible-name;
@@ -582,11 +584,14 @@ export component SearchDropDown inherits Rectangle {
         }
     }
 
-    // The whole name when it's too long for the box, and why it can't be used.
+    // The whole name when it's too long for the box, what it does, and why it can't be used:
+    // a paragraph for each one there is.
     property <string> cut-off-name: chosen.preferred-width > chosen.width ? root.text : "";
-    if (root.cut-off-name != "" || root.warning-text != "") && !root.popup-open: Tooltip {
-        text: @markdown("\{root.cut-off-name}\n\n\{root.warning-text}");
+    pure function paragraphs(first: string, second: string) -> string {
+        return first == "" || second == "" ? first + second : first + "\n\n" + second;
     }
+    property <string> tip: root.paragraphs(root.paragraphs(root.cut-off-name, root.description), root.warning-text);
+    if root.tip != "" && !root.popup-open: Tooltip { text: @markdown("\{root.tip}"); }
 
     popup := PopupWindow {
         x: 0;
