@@ -44,6 +44,8 @@ export struct InspectorPal {
     level: string,
     ivs: string,
     passives: string,
+    // Each passive and what it does, a paragraph each, shown on hover.
+    passives-tip: string,
     place: string,
 }
 
@@ -77,6 +79,8 @@ export global Inspector {
     // attacks (5 to 8), then the editor's: the Pal (9), the passives (10 to 13), and the
     // attacks (14 to 19). `chosen` has their names in that order.
     in property <[string]> chosen;
+    // What each of those passives does, in the same order. Empty for the other boxes.
+    in property <[string]> chosen-descriptions;
     in property <[DropItem]> picker-items;
     in property <int> open-picker: -1;
     in property <int> gender;
@@ -143,6 +147,7 @@ export global Inspector {
 component Picker inherits SearchDropDown {
     in property <int> which;
     text: Inspector.chosen[root.which];
+    description: Inspector.chosen-descriptions[root.which];
     items: Inspector.picker-items;
     active: Inspector.open-picker == root.which;
     opened => { Inspector.picker-opened(root.which); }
@@ -468,6 +473,12 @@ component PalLine inherits Rectangle {
     area := TouchArea {
         mouse-cursor: pointer;
         clicked => { Inspector.pal-clicked(root.pal.pal); }
+    }
+    // Clicks still reach the row through this.
+    if root.pal.passives-tip != "": Rectangle {
+        x: passives.x;
+        width: passives.width;
+        Tooltip { text: @markdown("\{root.pal.passives-tip}"); }
     }
 }
 

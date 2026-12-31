@@ -6,6 +6,7 @@ use std::rc::Rc;
 use palcalc_app::inspector::{self, ALL_PALS, Details, GENDERS, SKILL_BOXES, Search};
 use palcalc_app::search::grids;
 use palcalc_app::target::AttackOption;
+use palcalc_app::tree::passive_description;
 use palcalc_data::{GameData, Gender};
 use palcalc_savegame::{LocationType, WorldContents};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -29,6 +30,7 @@ pub(super) struct Models {
     pub(super) attacks: Vec<AttackOption>,
     rows: Rc<VecModel<InspectorRow>>,
     chosen: Rc<VecModel<SharedString>>,
+    chosen_descriptions: Rc<VecModel<SharedString>>,
     picker: Rc<VecModel<DropItem>>,
     pals: Rc<VecModel<InspectorPal>>,
     tabs: Rc<VecModel<SlotTab>>,
@@ -40,6 +42,7 @@ impl Models {
             attacks: inspector::attack_options(db),
             rows: Rc::default(),
             chosen: Rc::default(),
+            chosen_descriptions: Rc::default(),
             picker: Rc::default(),
             pals: Rc::default(),
             tabs: Rc::default(),
@@ -50,6 +53,7 @@ impl Models {
         let g = ui.global::<Inspector>();
         g.set_rows(ModelRc::from(self.rows.clone()));
         g.set_chosen(ModelRc::from(self.chosen.clone()));
+        g.set_chosen_descriptions(ModelRc::from(self.chosen_descriptions.clone()));
         g.set_picker_items(ModelRc::from(self.picker.clone()));
         g.set_pals(ModelRc::from(self.pals.clone()));
         g.set_tabs(ModelRc::from(self.tabs.clone()));
@@ -304,7 +308,17 @@ impl Inner {
                 (search.attacks.iter()).map(|a| name(a.map(|a| self.db.attack(a).name.as_str()))),
             );
             chosen.extend(custom_pals::editor_names(self.db, &s));
+            let mut descriptions = vec![SharedString::new(); chosen.len()];
+            let own = custom_pals::editor_passives(self.db, &s);
+            for (first, passives) in [(1, search.passives), (EDITOR_PICKERS + 1, own)] {
+                for (i, passive) in passives.iter().enumerate() {
+                    if let Some(p) = passive {
+                        descriptions[first + i] = passive_description(self.db.passive(*p)).into();
+                    }
+                }
+            }
             update_model(&models.chosen, chosen);
+            update_model(&models.chosen_descriptions, descriptions);
             let gender = GENDERS.iter().position(|g| g.1 == search.gender);
             g.set_gender(gender.unwrap_or_default() as i32);
             g.set_iv_mode(i32::from(search.max_ivs));
@@ -340,6 +354,12 @@ impl Inner {
                         let d = inspector::details(self.db, world, &grids, &world.pals[i]);
                         let passives: Vec<&str> =
                             d.passives.iter().map(|p| p.name.as_str()).collect();
+                        let tips: Vec<String> = (d.passives.iter())
+                            .map(|p| match p.description.as_str() {
+                                "" => p.name.clone(),
+                                text => format!("{}: {text}", p.name),
+                            })
+                            .collect();
                         let owner = d.owner.trim_start_matches("Owned by ");
                         InspectorPal {
                             pal: i as i32,
@@ -348,6 +368,7 @@ impl Inner {
                             level: d.level.to_string().into(),
                             ivs: d.ivs.map(|iv| iv.to_string()).join(" / ").into(),
                             passives: passives.join(", ").into(),
+                            passives_tip: tips.join("\n\n").into(),
                             place: if owner.is_empty() {
                                 d.place.into()
                             } else {
