@@ -18,6 +18,7 @@ What changed in each version of Rusty PalCalc, newest first.
 - **Clear All Presets** in the Presets window empties the list, so you can start your own.
 - **When a save can't be loaded because of one bad file, the message now names that file** and says what to do about it. The same goes for a backup copy of a player's files left in the Players folder.
 - Fixed Max days letting slower paths through when the Target Pal needs a certain gender.
+- Fixed searches never suggesting a wild catch for a Pal you own when every one you own has too many unwanted passives to be used.
 
 ## 0.1.0-beta.8 - Dec 28, 2026
 
