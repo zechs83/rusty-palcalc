@@ -157,7 +157,7 @@ The **Target** tab starts empty every time. Each Target Pal card keeps its last 
 
 ## For developers
 
-The Rust workspace, its crates, and the test commands are described in [rust/README.md](rust/README.md). The original Windows PalCalc projects stay in this repository, so game-data updates can be synced from upstream and the C# engine can stay the reference for tests.
+The Rust workspace, its crates, and the test commands are described in [rust/README.md](rust/README.md). Only the parts of the original PalCalc that the program or its tests use are kept here: [rust/UPSTREAM.md](rust/UPSTREAM.md) lists them and explains how newer game data is brought in.
 
 ## Disclaimer
 

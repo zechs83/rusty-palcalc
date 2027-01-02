@@ -1,5 +1,5 @@
 # Palworld game data for Rusty PalCalc: every Pal, passive, attack, and element, plus the
-# breeding table, read from upstream's PalCalc.Model/db.json and breeding.json as-is.
+# breeding table, read from the original's db.json and breeding.json as-is (in game-data/).
 # Checked against the C# PalCalc.Model by tests/csharp_parity.rs. See ../../README.md.
 [package]
 name = "palcalc-data"

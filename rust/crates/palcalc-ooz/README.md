@@ -2,7 +2,7 @@
 
 Unpacks Oodle Kraken and Mermaid data, the compression Palworld uses for its saves (`PlM` saves). Rusty PalCalc uses it through `palcalc-save`.
 
-It is a Rust translation of the decoder in [ooz](https://github.com/zechs83/ooz) (commit `ff5aeb9e45e362e8d6bb1199aa82406285dd2a18`), the same code as the `libooz` library the C# save reader uses. ooz was written by Powzix (2016) and later kept by rarten and zao; the copy at the link above is kept so the source stays available.
+It is a Rust translation of the decoder in [ooz](https://github.com/zechs83/ooz-upstream) (commit `ff5aeb9e45e362e8d6bb1199aa82406285dd2a18`), the same code as the `libooz` library the C# save reader uses. ooz was written by Powzix (2016) and later kept by rarten and zao; the copy at the link above is kept so the source stays available.
 
 ## License
 

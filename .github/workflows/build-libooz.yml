@@ -2,7 +2,7 @@
 # the .so on Ubuntu 22.04, so it runs on Linux systems with glibc 2.35 or newer; the .dll
 # on Ubuntu 24.04 (it needs MinGW-w64 GCC 11+), all static, so it needs no Visual C++
 # Redistributable. It only uploads the files as workflow artifacts: download them, check
-# them, and commit them to PalCalc.SaveReader/runtimes/ yourself. It never changes the
+# them, and commit them to rust/parity/csharp/PalCalc.SaveReader/runtimes/ yourself. It never changes the
 # repository.
 #
 # Runs on pull requests that change the scripts or this file, or by hand from the Actions tab.
@@ -32,12 +32,12 @@ jobs:
           - target: linux
             image: ubuntu:22.04
             packages: g++
-            files: PalCalc.SaveReader/runtimes/linux-x64/native/libooz.*
+            files: rust/parity/csharp/PalCalc.SaveReader/runtimes/linux-x64/native/libooz.*
           # glibc doesn't matter for Windows; 24.04's MinGW-w64 is GCC 13.
           - target: windows
             image: ubuntu:24.04
             packages: g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64
-            files: PalCalc.SaveReader/runtimes/win-x64/native/libooz.*
+            files: rust/parity/csharp/PalCalc.SaveReader/runtimes/win-x64/native/libooz.*
     name: libooz (${{ matrix.target }})
     runs-on: ubuntu-latest
     container: ${{ matrix.image }}

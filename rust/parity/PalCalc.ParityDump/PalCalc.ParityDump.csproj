@@ -29,9 +29,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\PalCalc.Model\PalCalc.Model.csproj" />
-    <ProjectReference Include="..\..\..\PalCalc.SaveReader\PalCalc.SaveReader.csproj" />
-    <ProjectReference Include="..\..\..\PalCalc.Solver\PalCalc.Solver.csproj" />
+    <ProjectReference Include="..\csharp\PalCalc.Model\PalCalc.Model.csproj" />
+    <ProjectReference Include="..\csharp\PalCalc.SaveReader\PalCalc.SaveReader.csproj" />
+    <ProjectReference Include="..\csharp\PalCalc.Solver\PalCalc.Solver.csproj" />
   </ItemGroup>
 
   <!-- The fuzzy matching library the original app's search boxes use (same version as

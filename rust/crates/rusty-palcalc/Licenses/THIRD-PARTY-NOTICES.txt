@@ -99,7 +99,7 @@ translation of ooz, written for Rusty PalCalc.
              GPL-3.0.txt and is shown in the Licenses window.
   Source:    commit ff5aeb9e45e362e8d6bb1199aa82406285dd2a18
              https://github.com/zao/ooz/tree/ff5aeb9e45e362e8d6bb1199aa82406285dd2a18
-             Kept copy: https://github.com/zechs83/ooz/tree/ff5aeb9e45e362e8d6bb1199aa82406285dd2a18
+             Kept copy: https://github.com/zechs83/ooz-upstream/tree/ff5aeb9e45e362e8d6bb1199aa82406285dd2a18
 
 
 ===============================================================================

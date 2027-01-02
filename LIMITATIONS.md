@@ -9,9 +9,9 @@ PalCalc skips some breeding options to keep searches manageable. That means a
 valid plan — or a faster one — can be missed. Its estimates also simplify some game
 rules. The sections below explain when the results may differ from the game.
 
-For game rules, see [Palworld Breeding Mechanics](PALWORLD-BREEDING-MECHANICS.md).
-The [solver overview](PalCalc.Solver/README.md) explains how PalCalc uses them.
-The [research checklist](docres/research/palworld-breeding/README.md#current-verification-status)
+For game rules, see [Palworld Breeding Mechanics](https://github.com/tylercamp/palcalc/blob/20029bf8f918478731702c1ab5c03510cdad8e05/PALWORLD-BREEDING-MECHANICS.md).
+The [solver overview](https://github.com/tylercamp/palcalc/blob/20029bf8f918478731702c1ab5c03510cdad8e05/PalCalc.Solver/README.md) explains how PalCalc uses them.
+The [research checklist](https://github.com/tylercamp/palcalc/blob/20029bf8f918478731702c1ab5c03510cdad8e05/docres/research/palworld-breeding/README.md#current-verification-status)
 records which mechanics and game versions have been reviewed.
 
 ## What PalCalc models
@@ -38,7 +38,7 @@ adding a passive. We consider this mismatch an apparent bug in Palworld's
 inheritance code.
 
 The game can therefore add fewer random passives than PalCalc predicts. We have
-[calculated chances for different parent setups](PALWORLD-BREEDING-MECHANICS.md#random-passive-selection-bug),
+[calculated chances for different parent setups](https://github.com/tylercamp/palcalc/blob/20029bf8f918478731702c1ab5c03510cdad8e05/PALWORLD-BREEDING-MECHANICS.md#random-passive-selection-bug),
 using the default game data and assumptions about the random rolls. Those
 figures haven't been confirmed through gameplay measurements, and how much this
 changes PalCalc's breeding-time estimates is still unknown.
@@ -46,7 +46,7 @@ changes PalCalc's breeding-time estimates is still unknown.
 This affects ordinary random additions and Special Cakes that rely on random
 filling because the parents have fewer than four distinct passives.
 It also affects ordinary wild random filling, which uses the same selector.
-See [passive selection and its limits](PALWORLD-BREEDING-MECHANICS.md#passive-skills)
+See [passive selection and its limits](https://github.com/tylercamp/palcalc/blob/20029bf8f918478731702c1ab5c03510cdad8e05/PALWORLD-BREEDING-MECHANICS.md#passive-skills)
 for the game rules and supporting evidence.
 
 Fewer unwanted passives can improve inheritance odds in later generations.
@@ -62,8 +62,8 @@ parents, but ignores the chance of gaining them randomly. It also counts qualify
 IVs inherited from parents, ignoring fresh random values that happen to
 meet the target. These omissions can overestimate breeding effort.
 
-See the [passive calculation](PalCalc.Solver/README-BREED-ESTIMATE.md) and
-[IV calculation](PalCalc.Solver/README.md#iv-probabilities).
+See the [passive calculation](https://github.com/tylercamp/palcalc/blob/20029bf8f918478731702c1ab5c03510cdad8e05/PalCalc.Solver/README-BREED-ESTIMATE.md) and
+[IV calculation](https://github.com/tylercamp/palcalc/blob/20029bf8f918478731702c1ab5c03510cdad8e05/PalCalc.Solver/README.md#iv-probabilities).
 
 ### Unknown or irrelevant passive identities
 
@@ -73,7 +73,7 @@ there are without keeping their names. It can then count a shared passive twice,
 making the pool of distinct parental passives appear larger and the desired
 inheritance less likely.
 
-See [how the solver represents passives](PalCalc.Solver/README.md#passives).
+See [how the solver represents passives](https://github.com/tylercamp/palcalc/blob/20029bf8f918478731702c1ab5c03510cdad8e05/PalCalc.Solver/README.md#passives).
 
 ### Production, capture, and incubation time
 
@@ -81,8 +81,8 @@ Completion times can differ from your actual routine. Egg-production time includ
 an assumed allowance for parent availability; PalCalc doesn't simulate all farm
 activity. Capture effort and incubation time also depend on the chosen settings.
 
-See [egg-production time](PalCalc.Solver/README.md#egg-production-time)
-and [effort estimation](PalCalc.Solver/README.md#estimating-the-effort-of-a-path).
+See [egg-production time](https://github.com/tylercamp/palcalc/blob/20029bf8f918478731702c1ab5c03510cdad8e05/PalCalc.Solver/README.md#egg-production-time)
+and [effort estimation](https://github.com/tylercamp/palcalc/blob/20029bf8f918478731702c1ab5c03510cdad8e05/PalCalc.Solver/README.md#estimating-the-effort-of-a-path).
 
 ## Search tradeoffs
 
@@ -95,8 +95,8 @@ could have turned out faster once those attack odds were included.
 The final comparison of effort and cake use considers only surviving paths. It
 can't recover discarded candidates, and simplifying the results can remove more
 similar paths.
-See [path comparisons](PalCalc.Solver/README.md#comparing-paths)
-and [finalization](PalCalc.Solver/README.md#8-apply-surgery-and-return-the-results).
+See [path comparisons](https://github.com/tylercamp/palcalc/blob/20029bf8f918478731702c1ab5c03510cdad8e05/PalCalc.Solver/README.md#comparing-paths)
+and [finalization](https://github.com/tylercamp/palcalc/blob/20029bf8f918478731702c1ab5c03510cdad8e05/PalCalc.Solver/README.md#8-apply-surgery-and-return-the-results).
 
 ### Surgery is deferred, and configured limits bound the search
 
@@ -108,8 +108,8 @@ A search with no results doesn't establish that the requested Pal is impossible
 to obtain. Limits on breeding steps, search iterations, effort, items and allowed
 input Pals can all exclude valid plans.
 
-See [search coverage](PalCalc.Solver/README.md#search-coverage-and-limits)
-and [finishing results](PalCalc.Solver/README.md#finishing-the-results).
+See [search coverage](https://github.com/tylercamp/palcalc/blob/20029bf8f918478731702c1ab5c03510cdad8e05/PalCalc.Solver/README.md#search-coverage-and-limits)
+and [finishing results](https://github.com/tylercamp/palcalc/blob/20029bf8f918478731702c1ab5c03510cdad8e05/PalCalc.Solver/README.md#finishing-the-results).
 
 ## Unverified and unmodeled behavior
 
@@ -120,17 +120,17 @@ and the slots left after guaranteed passives. It assumes each attempted addition
 fills a slot. Failed selections can leave a wild Pal with fewer passives, so
 catches with room for only a few unwanted passives can be easier than estimated.
 Special spawns and capture bonuses can also change the final count. See the
-[wild-passive rules](PALWORLD-BREEDING-MECHANICS.md#random-passives-on-wild-pals).
+[wild-passive rules](https://github.com/tylercamp/palcalc/blob/20029bf8f918478731702c1ab5c03510cdad8e05/PALWORLD-BREEDING-MECHANICS.md#random-passives-on-wild-pals).
 
 ### Other omitted behavior and verification limits
 
 Inheritance estimates omit mutation and talent bonuses, even though the
-[version report](docres/research/palworld-breeding/assessments/1.0.5.102999/assessment.md#child-ivs)
+[version report](https://github.com/tylercamp/palcalc/blob/20029bf8f918478731702c1ab5c03510cdad8e05/docres/research/palworld-breeding/assessments/1.0.5.102999/assessment.md#child-ivs)
 describes their effects on generated children. A confirmed game mechanic can
 therefore still be missing from PalCalc's model.
 
 Capture bonuses and extra-egg effects depend on the target Pal, collection method
-and active companions. The [assessment](docres/research/palworld-breeding/assessments/1.0.5.102999/assessment.md)
+and active companions. The [assessment](https://github.com/tylercamp/palcalc/blob/20029bf8f918478731702c1ab5c03510cdad8e05/docres/research/palworld-breeding/assessments/1.0.5.102999/assessment.md)
 covers specific target conditions and companion setups. An empty passive slot
 alone doesn't guarantee a capture bonus, and the findings don't give an overall
 bonus rate across different capture or pickup situations. Rates for setups where
@@ -140,13 +140,13 @@ established.
 PalCalc's species database covers ordinary pairings among catalog Pals at their
 base breeding powers. Item rank adjustments, Alpha conversion, and mutation can
 produce outcomes outside the database. See
-[how the species database is built](PalCalc.Solver/README.md#species-database).
+[how the species database is built](https://github.com/tylercamp/palcalc/blob/20029bf8f918478731702c1ab5c03510cdad8e05/PalCalc.Solver/README.md#species-database).
 
 An unverified mechanic isn't necessarily implemented incorrectly; it means the
 published evidence hasn't established the full process. Checks are also specific
 to a game version. After an update, both game logic and data need checking before
 older findings can be carried forward. See the
-[research hub](docres/research/palworld-breeding/README.md#check-a-game-update).
+[research hub](https://github.com/tylercamp/palcalc/blob/20029bf8f918478731702c1ab5c03510cdad8e05/docres/research/palworld-breeding/README.md#check-a-game-update).
 
 ## Interpreting results
 

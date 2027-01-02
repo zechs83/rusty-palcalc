@@ -818,7 +818,7 @@ export component SpecialPassiveBackground inherits Rectangle {
     Image {
         width: 100%;
         height: 100%;
-        source: @image-url("../../../../PalCalc.UI/Resources/PassiveSpecialBackground.png");
+        source: @image-url("../assets/icons/PassiveSpecialBackground.png");
         image-fit: fill;
     }
     Rectangle {
@@ -838,14 +838,14 @@ export component SpecialPassiveBackground inherits Rectangle {
 export component RankIcon inherits Image {
     in property <int> rank;
     in property <bool> random;
-    source: root.rank <= -3 ? @image-url("../../../../PalCalc.UI/Resources/TraitRank/Passive_Negative_3_icon.png")
-        : root.rank == -2 ? @image-url("../../../../PalCalc.UI/Resources/TraitRank/Passive_Negative_2_icon.png")
-        : root.rank == -1 ? @image-url("../../../../PalCalc.UI/Resources/TraitRank/Passive_Negative_1_icon.png")
-        : root.rank == 2 ? @image-url("../../../../PalCalc.UI/Resources/TraitRank/Passive_Positive_2_icon.png")
-        : root.rank == 3 ? @image-url("../../../../PalCalc.UI/Resources/TraitRank/Passive_Positive_3_icon.png")
-        : root.rank == 4 ? @image-url("../../../../PalCalc.UI/Resources/TraitRank/Passive_Positive_4_icon.png")
-        : root.rank >= 5 ? @image-url("../../../../PalCalc.UI/Resources/TraitRank/Passive_Positive_5_icon.png")
-        : @image-url("../../../../PalCalc.UI/Resources/TraitRank/Passive_Positive_1_icon.png");
+    source: root.rank <= -3 ? @image-url("../assets/passive-ranks/Passive_Negative_3_icon.png")
+        : root.rank == -2 ? @image-url("../assets/passive-ranks/Passive_Negative_2_icon.png")
+        : root.rank == -1 ? @image-url("../assets/passive-ranks/Passive_Negative_1_icon.png")
+        : root.rank == 2 ? @image-url("../assets/passive-ranks/Passive_Positive_2_icon.png")
+        : root.rank == 3 ? @image-url("../assets/passive-ranks/Passive_Positive_3_icon.png")
+        : root.rank == 4 ? @image-url("../assets/passive-ranks/Passive_Positive_4_icon.png")
+        : root.rank >= 5 ? @image-url("../assets/passive-ranks/Passive_Positive_5_icon.png")
+        : @image-url("../assets/passive-ranks/Passive_Positive_1_icon.png");
     colorize: root.random ? #9EA3B0
         : root.rank < 0 ? #F73F3F
         : root.rank == 4 ? #68FFD8

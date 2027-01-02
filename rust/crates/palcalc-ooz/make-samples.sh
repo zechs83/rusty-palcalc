@@ -2,8 +2,8 @@
 # Remakes the samples in testdata/ that tests/samples.rs decompresses: made-up inputs
 # (written by that test file, so they're the same everywhere) compressed by ooz's own
 # compressor, built from the same pinned commit as the libooz PalCalc ships (the commit in
-# PalCalc.SaveReader/runtimes/linux-x64/native/libooz.source.txt, from the kept copy at
-# https://github.com/zechs83/ooz). Each sample is ooz's output: an 8-byte size, then the
+# rust/parity/csharp/PalCalc.SaveReader/runtimes/linux-x64/native/libooz.source.txt, from the kept copy at
+# https://github.com/zechs83/ooz-upstream). Each sample is ooz's output: an 8-byte size, then the
 # compressed data.
 #
 # The list below covers every part of the Kraken and Mermaid decoders that the compressor
@@ -16,8 +16,8 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/../../.." && pwd)"
-repo="https://github.com/zechs83/ooz"
-commit="$(sed -n 's/^commit //p' "$root/PalCalc.SaveReader/runtimes/linux-x64/native/libooz.source.txt")"
+repo="https://github.com/zechs83/ooz-upstream"
+commit="$(sed -n 's/^commit //p' "$root/rust/parity/csharp/PalCalc.SaveReader/runtimes/linux-x64/native/libooz.source.txt")"
 [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "error: no pinned commit found" >&2; exit 1; }
 
 # <input>.<compressor><level>

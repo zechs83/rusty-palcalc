@@ -15,7 +15,7 @@
 //! Decompresses Oodle Kraken and Mermaid data, the compression Palworld saves use (`PlM`
 //! saves). A translation of the decoder in ooz (powzix/ooz, by way of rarten/ooz and
 //! zao/ooz), from commit `ff5aeb9e45e362e8d6bb1199aa82406285dd2a18` (kept at
-//! <https://github.com/zechs83/ooz>), the same code as the `libooz` library PalCalc used
+//! <https://github.com/zechs83/ooz-upstream>), the same code as the `libooz` library PalCalc used
 //! before. It gives the same bytes as that library; `tests/` checks this.
 //!
 //! Only Kraken and Mermaid (and Selkie, which Mermaid reads) are included. Leviathan,

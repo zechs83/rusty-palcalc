@@ -1,6 +1,6 @@
 //! Palworld game data for Rusty PalCalc: every Pal, passive, attack, and element, and the
-//! breeding table, read from upstream's `PalCalc.Model/db.json` and `breeding.json` as-is
-//! (both are packed into the program). It does what the C# `PalDB`, `PalBreedingDB`, and
+//! breeding table, read from the original's `db.json` and `breeding.json` as-is
+//! (in `game-data/`, both are packed into the program). It does what the C# `PalDB`, `PalBreedingDB`, and
 //! `PalExtensions` lookups do, with the same answers; `tests/csharp_parity.rs` compares the
 //! two.
 //!
@@ -17,8 +17,8 @@ use std::sync::LazyLock;
 pub use breeding::{NOT_REACHABLE_BREEDING_STEPS, ParentPairs};
 pub use model::*;
 
-const DB_JSON: &str = include_str!("../../../../PalCalc.Model/db.json");
-const BREEDING_JSON: &str = include_str!("../../../../PalCalc.Model/breeding.json");
+const DB_JSON: &str = include_str!("../game-data/db.json");
+const BREEDING_JSON: &str = include_str!("../game-data/breeding.json");
 
 /// The data couldn't be read: the files are broken or name something they don't list.
 #[derive(Debug, Clone)]
