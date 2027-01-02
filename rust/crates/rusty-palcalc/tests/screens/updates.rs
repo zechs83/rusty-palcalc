@@ -3,8 +3,7 @@
 //!
 //! Slint allows one platform per process, so this is one test that runs the steps in order.
 
-mod common;
-
+use crate::common;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -92,8 +91,7 @@ fn open(
     app
 }
 
-#[test]
-fn updates() {
+pub fn run() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("updates-screen");
     let world = common::world(&root.join("worlds"));
     let folder = root.join("program");

@@ -3,15 +3,13 @@
 //!
 //! Slint allows one platform per process, so this is one test that runs the steps in order.
 
-mod common;
-
+use crate::common;
 use std::path::PathBuf;
 
 use rusty_palcalc::{Dashboard, Dialog, HelpMenu, Nav, Theme, headless};
 use slint::ComponentHandle;
 
-#[test]
-fn theme() {
+pub fn run() {
     let data = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("theme-screen");
     let _ = std::fs::remove_dir_all(&data);
     let screen = headless::install(1600, 900);

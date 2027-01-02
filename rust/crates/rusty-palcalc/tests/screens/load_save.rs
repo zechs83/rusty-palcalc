@@ -13,9 +13,7 @@
 //! Slint allows one platform per process, so this is one test that runs the steps in
 //! order, each with a new window.
 
-#[path = "../../palcalc-savegame/tests/common/mod.rs"]
-mod savegame_common;
-
+use crate::common::savegame_common;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -105,8 +103,7 @@ fn rows(app: &App) -> Vec<(String, String)> {
         .collect()
 }
 
-#[test]
-fn load_save_tab() {
+pub fn run() {
     let s = setup();
     let screen = headless::install(1600, 900);
     let data = s.root.join("data");

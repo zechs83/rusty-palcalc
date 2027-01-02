@@ -3,8 +3,7 @@
 //!
 //! Slint allows one platform per process, so this is one test that runs the steps in order.
 
-mod common;
-
+use crate::common;
 use std::path::Path;
 
 use palcalc_app::target::Catalogs;
@@ -26,8 +25,7 @@ fn open(data: &Path, screen: &Screen) -> App {
     app
 }
 
-#[test]
-fn blank_save() {
+pub fn run() {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("blank-save-screen");
     let data = root.join("data");
     let folder = common::world(&root.join("worlds"));

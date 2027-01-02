@@ -4,8 +4,7 @@
 //!
 //! Slint allows one platform per process, so this is one test that runs the steps in order.
 
-mod common;
-
+use crate::common;
 use std::path::Path;
 
 use palcalc_app::target::Catalogs;
@@ -14,8 +13,7 @@ use rusty_palcalc::headless;
 use rusty_palcalc::{Inspector, Places, Target};
 use slint::{ComponentHandle, Model};
 
-#[test]
-fn save_inspector() {
+pub fn run() {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("inspector-screen");
     let data = root.join("data");
     let folder = common::world(&root.join("worlds"));

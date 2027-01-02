@@ -4,8 +4,7 @@
 //!
 //! Slint allows one platform per process, so this is one test that runs the steps in order.
 
-mod common;
-
+use crate::common;
 use std::path::PathBuf;
 
 use rusty_palcalc::app::{App, Background};
@@ -38,8 +37,7 @@ fn index(app: &App, name: &str) -> i32 {
     row.unwrap_or_else(|| panic!("no {name}")).index
 }
 
-#[test]
-fn preset_groups() {
+pub fn run() {
     let data = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("presets-screen/data");
     let _ = std::fs::remove_dir_all(&data);
     let screen = headless::install(1600, 900);

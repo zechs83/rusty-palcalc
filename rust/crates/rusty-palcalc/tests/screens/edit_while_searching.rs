@@ -3,8 +3,7 @@
 //!
 //! Slint allows one platform per process, so this is one test that runs the steps in order.
 
-mod common;
-
+use crate::common;
 use std::path::PathBuf;
 
 use palcalc_app::dashboard::{EMPTY_TITLE, Ended, SEARCH_STOPPED_DELETED};
@@ -47,8 +46,7 @@ fn view(app: &App) -> [f32; 3] {
     ]
 }
 
-#[test]
-fn edit_while_searching() {
+pub fn run() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("edit-while-searching");
     let folder = common::world(&root.join("worlds"));
     let data = root.join("data");

@@ -2,15 +2,13 @@
 //! list with the newest selected. Load opens that one; picking the other loads it, and it's
 //! remembered.
 
-#[path = "../../palcalc-savegame/tests/common/mod.rs"]
-mod savegame_common;
-
+use crate::common::savegame_common;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use rusty_palcalc::app::{App, Background, Options, SAVE_DELAY};
 use rusty_palcalc::{LoadSave, headless};
-use savegame_common::game_pass::{world, write_account};
+use crate::common::savegame_common::game_pass::{world, write_account};
 use slint::{ComponentHandle, Model};
 
 fn open(data: &Path, pick: PathBuf) -> App {
@@ -31,8 +29,7 @@ fn open(data: &Path, pick: PathBuf) -> App {
     app
 }
 
-#[test]
-fn browse_to_a_game_pass_folder() {
+pub fn run() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("screen-game-pass");
     let _ = std::fs::remove_dir_all(&root);
     let files = |folder: &str| -> Vec<(String, Vec<u8>)> {

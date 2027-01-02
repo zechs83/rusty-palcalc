@@ -1,6 +1,6 @@
 //! Shared by the screen tests: the made-up world, and the app opened on a data folder.
 
-#[path = "../../../palcalc-savegame/tests/common/mod.rs"]
+#[path = "../../../../palcalc-savegame/tests/common/mod.rs"]
 pub mod savegame_common;
 
 use std::path::Path;
@@ -14,7 +14,6 @@ use rusty_palcalc::app::{App, Background, Options, SAVE_DELAY};
 use rusty_palcalc::headless::Screen;
 use slint::{ComponentHandle, Model};
 
-#[allow(dead_code)] // (not every test uses it)
 /// Writes palcalc-savegame's made-up worlds under `root` and returns the folder of the one
 /// with the most players, then the most Pals, then the first path.
 pub fn world(root: &Path) -> String {
@@ -47,7 +46,6 @@ pub fn world(root: &Path) -> String {
         .2
 }
 
-#[allow(dead_code)] // (not every test uses it)
 pub fn open(data: &Path, screen: &Screen) -> App {
     open_with(data, screen, Background::Inline)
 }
@@ -72,14 +70,12 @@ pub fn open_with(data: &Path, screen: &Screen, background: Background) -> App {
 }
 
 /// Where `name` is in the Pal picker.
-#[allow(dead_code)] // (not every test uses it)
 pub fn species(catalogs: &Catalogs, name: &str) -> i32 {
     let at = catalogs.species.iter().position(|s| s.name == name);
     at.expect(name) as i32
 }
 
 /// The results table on screen, to compare.
-#[allow(dead_code)] // (not every test uses it)
 pub fn results(app: &App) -> Vec<String> {
     let d = app.ui.global::<Dashboard>();
     d.get_results().iter().map(|r| format!("{r:?}")).collect()

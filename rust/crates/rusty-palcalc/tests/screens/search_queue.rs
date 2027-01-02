@@ -3,9 +3,8 @@
 //!
 //! Slint allows one platform per process, so this is one test that runs the steps in order.
 
-mod common;
-
-use common::results;
+use crate::common;
+use crate::common::results;
 
 use std::path::PathBuf;
 
@@ -33,8 +32,7 @@ fn notes(app: &App) -> Vec<String> {
     d.get_cards().iter().map(|c| c.search.to_string()).collect()
 }
 
-#[test]
-fn search_queue() {
+pub fn run() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("search-queue");
     let folder = common::world(&root.join("worlds"));
     let data = root.join("data");

@@ -11,19 +11,16 @@
 //! Slint allows one platform per process, so this is one test that runs the steps in
 //! order.
 
-mod common;
-
 use std::path::{Path, PathBuf};
 
-use common::{open, world};
+use crate::common::{open, world};
 use palcalc_app::target::{Catalogs, picker_matches};
 use palcalc_data::GameData;
 use rusty_palcalc::headless::{self, Screen};
 use rusty_palcalc::{Dialog, LoadSave, Nav, PassiveSearch, PresetItem, Target};
 use slint::{ComponentHandle, Model};
 
-#[test]
-fn target_tab() {
+pub fn run() {
     let root: PathBuf = Path::new(env!("CARGO_TARGET_TMPDIR")).join("target-screen");
     let folder = world(&root.join("worlds"));
     let data = root.join("data");
@@ -366,7 +363,7 @@ fn target_tab() {
     );
     assert_eq!(t.get_required_warnings().row_data(1).unwrap(), "");
 
-    // A new copy lists the built-in presets without writing a file. (presets_screen.rs
+    // A new copy lists the built-in presets without writing a file. (presets.rs
     // checks their groups.)
     let presets = |t: &Target| -> Vec<PresetItem> {
         let rows = t.get_presets();

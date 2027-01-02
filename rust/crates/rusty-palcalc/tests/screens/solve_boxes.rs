@@ -8,11 +8,9 @@
 //!
 //! Slint allows one platform per process, so this is one test that runs the steps in order.
 
-mod common;
-
 use std::path::PathBuf;
 
-use common::{open, world};
+use crate::common::{open, world};
 use rusty_palcalc::headless::{self, Screen};
 use rusty_palcalc::{Dashboard, Dialog, Nav, Solve};
 use slint::ComponentHandle;
@@ -72,8 +70,7 @@ fn type_in_every_box(screen: &Screen, solve: &Solve, before: &[String; 9], when:
     panic!("Tab never reached {missed:?} {when}");
 }
 
-#[test]
-fn reset_clears_typed_boxes() {
+pub fn run() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("solve-boxes-screen");
     let folder = world(&root.join("worlds"));
     let data = root.join("data");

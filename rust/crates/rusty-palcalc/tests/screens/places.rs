@@ -4,8 +4,7 @@
 //!
 //! Slint allows one platform per process, so this is one test that runs the steps in order.
 
-mod common;
-
+use crate::common;
 use std::path::Path;
 
 use palcalc_app::target::Catalogs;
@@ -14,8 +13,7 @@ use rusty_palcalc::headless;
 use rusty_palcalc::{Dashboard, Nav, Places, Solve, Target};
 use slint::{ComponentHandle, Model};
 
-#[test]
-fn pal_location() {
+pub fn run() {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("places-screen");
     let folder = root.join("world");
     std::fs::create_dir_all(&folder).unwrap();
