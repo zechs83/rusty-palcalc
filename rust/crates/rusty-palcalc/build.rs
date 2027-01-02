@@ -9,12 +9,12 @@ fn main() {
     let config = slint_build::CompilerConfiguration::new().with_style("fluent".into());
     slint_build::compile_with_config("ui/main.slint", config).expect("the .slint files compile");
 
-    // The portraits live in the original WPF project, one <InternalName>.png each.
+    // One <InternalName>.png each, copied from the original (see rust/UPSTREAM.md).
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
-    let pals = manifest.join("../../../PalCalc.UI/Resources/Pals");
+    let pals = manifest.join("assets/pals");
     println!("cargo:rerun-if-changed={}", pals.display());
     let mut files: Vec<PathBuf> = std::fs::read_dir(&pals)
-        .expect("PalCalc.UI/Resources/Pals exists")
+        .expect("assets/pals exists")
         .map(|entry| entry.unwrap().path())
         .filter(|path| path.extension().is_some_and(|ext| ext == "png"))
         .collect();

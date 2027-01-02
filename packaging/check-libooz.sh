@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the libooz builds PalCalc ships, so they load on users' machines:
+# Checks the libooz builds the C# comparison tests use, so they load on any machine:
 #   libooz.so  (linux-x64): exports Ooz_Decompress, needs only the C library, and needs
 #              glibc 2.35 or older (it runs on any system with that glibc or newer).
 #   libooz.dll (win-x64):   exports Ooz_Decompress and loads only DLLs that are part of
@@ -44,8 +44,8 @@ check_dll() {
 
 files=("$@")
 if [[ ${#files[@]} -eq 0 ]]; then
-    files=("$root/PalCalc.SaveReader/runtimes/linux-x64/native/libooz.so"
-           "$root/PalCalc.SaveReader/runtimes/win-x64/native/libooz.dll")
+    files=("$root/rust/parity/csharp/PalCalc.SaveReader/runtimes/linux-x64/native/libooz.so"
+           "$root/rust/parity/csharp/PalCalc.SaveReader/runtimes/win-x64/native/libooz.dll")
 fi
 for file in "${files[@]}"; do
     case "$file" in

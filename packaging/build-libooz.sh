@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Rebuilds both libooz builds PalCalc ships, from a pinned ooz commit:
-#   PalCalc.SaveReader/runtimes/linux-x64/native/libooz.so   (g++)
-#   PalCalc.SaveReader/runtimes/win-x64/native/libooz.dll    (MinGW-w64 cross compiler)
+# Rebuilds both libooz builds the C# comparison tests use, from a pinned ooz commit:
+#   rust/parity/csharp/PalCalc.SaveReader/runtimes/linux-x64/native/libooz.so   (g++)
+#   rust/parity/csharp/PalCalc.SaveReader/runtimes/win-x64/native/libooz.dll    (MinGW-w64 cross compiler)
 # each with a libooz.source.txt beside it naming the exact source.
 #
 # It builds the commit named in the linux-x64 libooz.source.txt (or one you pass), from
-# the kept copy at https://github.com/zechs83/ooz, so the shipped libraries always match
+# the kept copy at https://github.com/zechs83/ooz-upstream, so the shipped libraries always match
 # the source the license notices point to. It never picks up newer upstream code by
-# itself: to move to a newer libooz, sync zechs83/ooz with zao/ooz, run this with the new
+# itself: to move to a newer libooz, sync zechs83/ooz-upstream with zao/ooz, run this with the new
 # commit, and update the commit in rust/crates/rusty-palcalc/Licenses/THIRD-PARTY-NOTICES.txt.
 #
 # A Linux library only runs on systems whose glibc is at least as new as the one it was
@@ -17,7 +17,7 @@
 # MinGW's on GCC 10), so the workflow builds it on Ubuntu 24.04. packaging/check-libooz.sh
 # checks what was built before it's installed; if a check fails, nothing is replaced.
 #
-# (PalCalc.SaveReader/costura-win-x64/libooz.dll is the original PalCalc's own build,
+# (rust/parity/csharp/PalCalc.SaveReader/costura-win-x64/libooz.dll is the original PalCalc's own build,
 # used by the WPF app. This script doesn't touch it.)
 #
 # LIBOOZ_TARGETS picks what to build: "linux windows" (the default), "linux", or "windows".
@@ -26,9 +26,9 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-linux="$root/PalCalc.SaveReader/runtimes/linux-x64/native"
-windows="$root/PalCalc.SaveReader/runtimes/win-x64/native"
-repo="https://github.com/zechs83/ooz"
+linux="$root/rust/parity/csharp/PalCalc.SaveReader/runtimes/linux-x64/native"
+windows="$root/rust/parity/csharp/PalCalc.SaveReader/runtimes/win-x64/native"
+repo="https://github.com/zechs83/ooz-upstream"
 commit="${1:-$(sed -n 's/^commit //p' "$linux/libooz.source.txt")}"
 [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "error: give a full 40-character commit, not '$commit'" >&2; exit 1; }
 

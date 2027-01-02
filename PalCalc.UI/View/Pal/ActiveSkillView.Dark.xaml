@@ -1,8 +1,0 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:adonisUi="clr-namespace:AdonisUI;assembly=AdonisUI">
-    <SolidColorBrush x:Key="ActiveSkillBackgroundBrush"
-                     Color="#111217" />
-    <SolidColorBrush x:Key="ActiveSkillForegroundBrush"
-                     Color="#F0F0F0" />
-</ResourceDictionary>

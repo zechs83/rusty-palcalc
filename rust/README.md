@@ -1,6 +1,6 @@
 # Rusty PalCalc workspace
 
-Rusty PalCalc is a Rust rewrite of PalCalc. The original PalCalc is by Tyler Camp (MIT License). Game data still comes from upstream's `PalCalc.Model/db.json` and `breeding.json`, so Palworld updates can be synced from upstream and then checked against the C# engine.
+Rusty PalCalc is a Rust rewrite of PalCalc. The original PalCalc is by Tyler Camp (MIT License). Game data still comes from the original's `db.json` and `breeding.json`, so Palworld updates can be copied over and then checked against the C# engine. [UPSTREAM.md](UPSTREAM.md) lists everything that comes from the original and how to sync it.
 
 The program version is 0.1.0-beta.8. What it does for players is in the [main README](../README.md).
 
@@ -9,7 +9,7 @@ The program version is 0.1.0-beta.8. What it does for players is in the [main RE
 | Folder | What it is |
 |---|---|
 | `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` | The workspace: its members, locked crate versions, and the pinned Rust version. Everything builds into `target/`. |
-| `crates/palcalc-data/` | Game data read from `PalCalc.Model/db.json` and `breeding.json`. |
+| `crates/palcalc-data/` | Game data, read from the original's `db.json` and `breeding.json` in `game-data/`. |
 | `crates/palcalc-ooz/` | Oodle Kraken and Mermaid decoder, translated from ooz. **GPL-3.0-or-later**. |
 | `crates/palcalc-save/` | Opens save files and unpacks the data. |
 | `crates/palcalc-gvas/` | Reads the GVAS data inside an unpacked save. |
@@ -18,6 +18,7 @@ The program version is 0.1.0-beta.8. What it does for players is in the [main RE
 | `crates/palcalc-app/` | App logic without screens: path text, settings files, saved breeding paths, save finding, Filters, Target, Solve, dashboard, tree layout, About, the log, the crash log, and the self-check. |
 | `crates/rusty-palcalc/` | The program. Slint screens filled from `palcalc-app`. **GPL-3.0-or-later**. |
 | `parity/PalCalc.ParityDump/` | A C# program that writes what the C# engine reads, the C# solver's best path, the Target tab's skill warnings, the passive search, the Target pickers' search, Export Save CSV, and the Tools menu's answers (copied from the original app), and FuzzySharp's match scores as JSON. The Rust tests compare against it. |
+| `parity/csharp/` | The original's C# game data, save reading, and solver code, which ParityDump runs. Not part of the program. |
 
 CI: `.github/workflows/rust.yml` runs format, lint, and tests on Linux and Windows, and builds Rusty PalCalc for both systems. `.github/workflows/build-libooz.yml` rebuilds the Linux `libooz.so` that the C# save reader uses in those tests.
 
@@ -40,8 +41,6 @@ Settings go in `target/release/data/`. Other options:
 - **To try a build,** run the workflow by hand from the Actions tab (Rusty PalCalc downloads → Run workflow), or push a change to the workflow or `packaging/rusty-palcalc/`. The files are kept as workflow artifacts for 14 days and nothing is published.
 - **Versions follow [semver](https://semver.org/).** A published version is never changed or re-tagged; a fix ships as a new version. Pre-releases count up as `0.1.0-beta.2`, `0.1.0-beta.3`, and so on.
 - **To release,** set `version` in `crates/rusty-palcalc/Cargo.toml`, add the version to `CHANGELOG.md`, then publish a GitHub release tagged `v<version>` (for example `v0.1.0-beta`). The workflow refuses any other tag, then attaches the files to the release.
-
-The upstream WPF workflow (`publish-on-release.yml`) is turned off in this fork's Actions settings, so it doesn't attach the original PalCalc to these releases.
 
 On Windows the release build is a windowed program (no console window). `--self-check` and `--screenshot` still print to the terminal they're started from; in `cmd` the prompt may come back before the output. `build.rs` embeds the icon and version details Explorer shows for the `.exe`.
 

@@ -1,11 +1,15 @@
 //! The world map behind the pins in the Pal Location window, and its camp icon (in
-//! `ui/places.slint`). The map is a smaller copy of the original's 8192-pixel one, made with
+//! `ui/places.slint`). The map is a smaller copy of the original's 8192-pixel one
+//! (`PalCalc.UI/Resources/Map.jpeg` in tylercamp/palcalc, not kept here), made with
 //!
 //! ```text
-//! magick PalCalc.UI/Resources/Map.jpeg -strip -filter Lanczos -resize 4096x4096 \
+//! magick Map.jpeg -strip -filter Lanczos -resize 4096x4096 \
 //!     -sampling-factor 4:2:0 -interlace none -quality 85 \
 //!     rust/crates/rusty-palcalc/assets/map.jpg
 //! ```
+//!
+//! When the original's map changes (a game update; `rust/UPSTREAM.md` has the check), remake it
+//! with that command and check a base or two against the game.
 //!
 //! It takes about 50 MB once read, so it's read when the window opens and dropped when it
 //! closes.
@@ -62,16 +66,5 @@ mod tests {
         // The sea around the islands, which `ui/places.slint` continues past the edges.
         let sea = map.full.as_slice()[0];
         assert_eq!((sea.r, sea.g, sea.b), (0x0E, 0x17, 0x20));
-    }
-
-    /// When the original's map changes (a game update), remake `assets/map.jpg` with the
-    /// command above, check a base or two against the game, and put the new size here.
-    #[test]
-    fn made_from_the_current_original() {
-        let original = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../PalCalc.UI/Resources/Map.jpeg"
-        );
-        assert_eq!(std::fs::metadata(original).unwrap().len(), 3_394_376);
     }
 }
