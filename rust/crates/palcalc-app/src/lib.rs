@@ -3,7 +3,7 @@
 //!
 //! So far:
 //! - the breeding-path text and the results table's labels ([`path_text`], [`results`]),
-//!   with the path wording Rusty PalCalc shows (`tests/path_text_parity.rs` checks the
+//!   with the path wording Rusty PalCalc shows (`tests/solver_parity/main.rs` checks the
 //!   path numbers against the C# solver);
 //! - the files in `data/` beside the app ([`files`], with the JSON rules in [`json`]) and
 //!   the settings they hold ([`remembered`]), locked by `tests/settings_parity.rs`;
@@ -12,8 +12,7 @@
 //!   ([`sources`]), and the search settings the boxes give ([`search`])
 //!   (`tests/saves_parity.rs`, `tests/sources_parity.rs`);
 //! - the log file ([`log_file`], `tests/log_parity.rs`), Export Crash Log ([`crash_log`]),
-//!   and `--self-check` ([`self_check`],
-//!   `tests/self_check_parity.rs`);
+//!   and `--self-check` ([`self_check`], `tests/self_check.rs`);
 //! - what the Load save screen shows ([`load_save`], `tests/load_save_parity.rs`) and the
 //!   tab bar's Next button ([`navigation`]);
 //! - what the Filters screen shows and how its boxes behave ([`filters`],

@@ -14,52 +14,17 @@
 //! Slint allows one platform per process, so this is one test that runs the steps in
 //! order.
 
-#[path = "../../palcalc-savegame/tests/common/mod.rs"]
-mod savegame_common;
-
+use crate::common::{open, world};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
-use palcalc_app::saves::load_save;
-use palcalc_data::GameData;
-use rusty_palcalc::app::{App, Background, Options, SAVE_DELAY};
-use rusty_palcalc::headless::{self, Screen};
+use rusty_palcalc::app::{App, SAVE_DELAY};
+use rusty_palcalc::headless;
 use rusty_palcalc::{Filters, LoadSave, Nav, TreeRowItem};
 use slint::{ComponentHandle, Model};
 
 /// The made-up world with the most players, then the most Pals, then the first path
 /// (its folder). `full` and `split` both have five players; picking by walk order
 /// loaded `full` on Linux and `split` on Windows.
-fn world(root: &Path) -> String {
-    let _ = std::fs::remove_dir_all(root);
-    for (path, bytes) in savegame_common::worlds::files() {
-        let at = root.join(path);
-        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
-        std::fs::write(at, bytes).unwrap();
-    }
-    let db = GameData::embedded();
-    let mut loaded = Vec::new();
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        for e in std::fs::read_dir(&dir).unwrap().flatten() {
-            if e.path().is_dir() {
-                stack.push(e.path());
-            } else if e.file_name() == "Level.sav" {
-                let folder = dir.to_str().unwrap().to_owned();
-                if let Ok(w) = load_save(&folder, "", db) {
-                    loaded.push((w.contents.players.len(), w.contents.pals.len(), folder));
-                }
-            }
-        }
-    }
-    loaded.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)).then(a.2.cmp(&b.2)));
-    loaded
-        .into_iter()
-        .next()
-        .expect("a made-up world that loads")
-        .2
-}
-
 /// The included count at the start of a Filters summary line.
 fn included_count(summary: &str) -> usize {
     summary
@@ -67,25 +32,6 @@ fn included_count(summary: &str) -> usize {
         .next()
         .and_then(|n| n.parse().ok())
         .unwrap_or_else(|| panic!("summary should start with a count: {summary}"))
-}
-
-fn open(data: &Path, screen: &Screen) -> App {
-    let app = App::new(Options {
-        data_folder: data.to_path_buf(),
-        home: String::new(),
-        detect: Arc::new(Vec::new),
-        pick: Arc::new(|| None),
-        pick_csv: Arc::new(|| None),
-        pick_save_zip: Arc::new(|_| None),
-        pick_crash_log: Arc::new(|| None),
-        updates: palcalc_app::updates::System::none(),
-        background: Background::Inline,
-        save_delay: SAVE_DELAY,
-    })
-    .unwrap();
-    app.ui.show().unwrap();
-    screen.advance(100);
-    app
 }
 
 fn tree(app: &App) -> Vec<TreeRowItem> {
@@ -109,8 +55,7 @@ fn wild_names(app: &App) -> Vec<(String, bool)> {
         .collect()
 }
 
-#[test]
-fn filters_tab() {
+pub fn run() {
     let root: PathBuf = Path::new(env!("CARGO_TARGET_TMPDIR")).join("filters-screen");
     let folder = world(&root.join("worlds"));
     let data = root.join("data");

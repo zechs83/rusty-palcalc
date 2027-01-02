@@ -77,7 +77,7 @@ Other test switches:
 - `PALCALC_TEST_DATA=<folder>` reads a real `data/` folder (settings, targets, presets) in the settings test.
 - `PALCALC_WRITE_FIXTURES=1` rewrites the screen-wording and `data/*.json` fixtures in `crates/palcalc-app/tests/fixtures/`. Check the diff before committing.
 
-Screen tests (`crates/rusty-palcalc/tests/`) use one Slint platform per process, so each file has a single `#[test]`. They draw at 1600×900 without a window. Run them as part of the workspace, because the build shares Slint features across crates.
+Screen tests (`crates/rusty-palcalc/tests/screens/`) are one test program, because each one links the whole app. Slint allows one platform per process, so `main.rs` runs every screen in a process of its own. A new screen is a file with a `run` function and a line in the `screens!` list. They draw at 1600×900 without a window. Run them as part of the workspace, because the build shares Slint features across crates: `cargo test --workspace --test screens` for all, or with `-- tree` at the end for one.
 
 ## C# vs Rust differences
 

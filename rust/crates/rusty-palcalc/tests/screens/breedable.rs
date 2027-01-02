@@ -6,16 +6,14 @@
 //!
 //! Slint allows one platform per process, so this is one test that runs the steps in order.
 
-mod common;
-
+use crate::common;
 use std::path::Path;
 
 use rusty_palcalc::headless;
 use rusty_palcalc::{Filters, LoadSave, Places, Solve, ToolGroupItem, Tools};
 use slint::{ComponentHandle, Model};
 
-#[test]
-fn find_all_breedable() {
+pub fn run() {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("breedable-screen");
     let folder = root.join("world");
     std::fs::create_dir_all(&folder).unwrap();

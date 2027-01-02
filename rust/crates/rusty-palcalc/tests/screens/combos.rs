@@ -4,8 +4,7 @@
 //!
 //! Slint allows one platform per process, so this is one test that runs the steps in order.
 
-mod common;
-
+use crate::common;
 use std::path::Path;
 
 use palcalc_data::GameData;
@@ -13,8 +12,7 @@ use rusty_palcalc::headless;
 use rusty_palcalc::{LoadSave, ToolGroupItem, Tools};
 use slint::{ComponentHandle, Model};
 
-#[test]
-fn combos_by_child() {
+pub fn run() {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("combos-screen");
     let folder = root.join("world");
     std::fs::create_dir_all(&folder).unwrap();

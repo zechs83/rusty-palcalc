@@ -4,8 +4,7 @@
 //!
 //! Slint allows one platform per process, so this is one test that runs the steps in order.
 
-mod common;
-
+use crate::common;
 use std::path::Path;
 
 use palcalc_app::custom_pals::{CUSTOM_PALS_FILE, CustomPalsFile};
@@ -44,8 +43,7 @@ fn open(data: &Path, folder: &str, screen: &Screen) -> App {
     app
 }
 
-#[test]
-fn custom_pals() {
+pub fn run() {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("custom-pals-screen");
     let data = root.join("data");
     let file = data.join(CUSTOM_PALS_FILE);

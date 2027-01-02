@@ -16,8 +16,7 @@ use rusty_palcalc::app::{App, Background, Options};
 use rusty_palcalc::headless;
 use slint::{ComponentHandle, Model};
 
-#[test]
-fn about_and_licenses() {
+pub fn run() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("about-screen");
     let data = root.join("data");
     let _ = std::fs::remove_dir_all(&data);

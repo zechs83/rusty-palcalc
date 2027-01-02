@@ -4,13 +4,13 @@
 //!
 //! [`SolverData`] builds the solver's game data from `palcalc-data`, in the same order
 //! the C# solver uses, so a search gives the same answer. [`SolverData::request`] turns a
-//! target, settings, and Pals into a [`SolveRequest`]. `tests/native_parity.rs` checks
-//! the best path against the C# solver.
+//! target, settings, and Pals into a [`SolveRequest`]. palcalc-app's `tests/solver_parity/`
+//! checks the best path against the C# solver.
 //!
 //! [`solve`] gives each Pal of the paths once, as a [`Step`] with the numbers the C#
 //! solver works out for it (times, eggs, gold, passives, IVs), and bred parents in C#'s
-//! order. `palcalc-app` writes the path text from them; its `tests/path_text_parity.rs`
-//! checks every number against C#.
+//! order. `palcalc-app` writes the path text from them; the same tests check its numbers
+//! against C#.
 
 use std::collections::HashMap;
 use std::sync::Arc;

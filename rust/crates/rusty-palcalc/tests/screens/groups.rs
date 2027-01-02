@@ -3,8 +3,7 @@
 //!
 //! Slint allows one platform per process, so this is one test that runs the steps in order.
 
-mod common;
-
+use crate::common;
 use std::path::PathBuf;
 
 use palcalc_app::target::Catalogs;
@@ -28,8 +27,7 @@ fn list(app: &App) -> Vec<String> {
         .collect()
 }
 
-#[test]
-fn groups() {
+pub fn run() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("groups-screen");
     let folder = common::world(&root.join("worlds"));
     let data = root.join("data");

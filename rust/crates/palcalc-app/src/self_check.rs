@@ -20,7 +20,7 @@ pub const FLAG: &str = "--self-check";
 pub const KRAKEN_SAMPLE_HEX: &str = "8c0600004680004450616c43616c632030046c002d00081c08023217b40c4ff803f7ab88e19394a099a1e7287b78666d6f6b6f47b9fb0009fffc0410100009142e0100000000000000000080";
 
 /// The best time for the sample search, in .NET ticks (40 minutes: one breeding of two
-/// Lamballs, waiting for the egg that has both passives; `tests/self_check_parity.rs`
+/// Lamballs, waiting for the egg that has both passives; `tests/solver_parity/main.rs`
 /// checks it against the C# solver).
 pub const SAMPLE_BEST_TICKS: i64 = 24_000_000_000;
 
