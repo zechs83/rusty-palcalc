@@ -9,7 +9,8 @@
 //!   passive, and attack again.
 //! - `searches_match_csharp`: random targets, settings, and Pals (unknown and "any"
 //!   passives and attacks, duplicates, Pals without a gender, ...). Both refuse the same
-//!   scenarios, or both find the same best path.
+//!   scenarios, or both find the same best path. Fixed searches follow, for a Pal which is
+//!   owned but has too many unwanted passives: catching a wild one must stay possible.
 //! - `real_worlds_match_csharp`: with `PALCALC_TEST_SAVES=<folder>`, a few searches on the
 //!   first worlds under it.
 //!
@@ -473,6 +474,118 @@ fn scenario(rng: &mut Rng, db: &Db, pools: &Pools, small: bool) -> Scenario {
     }
 }
 
+/// A usable male and, with `own_unusable`, a female of another species over the unwanted
+/// passive limit. That other species may also be caught.
+fn unusable_owned_scenario(
+    db: &Db,
+    [target, usable, unusable]: [&str; 3],
+    steps: i32,
+    input_extra: i32,
+    own_unusable: bool,
+) -> Scenario {
+    const MINUTE: i64 = 60 * 10_000_000;
+    let by_name = |name: &str| {
+        let pal = db.pals.iter().find(|p| p.name == name);
+        pal.expect("a real Pal").internal_name.clone()
+    };
+    let (target, usable, unusable) = (by_name(target), by_name(usable), by_name(unusable));
+    let too_many: Vec<String> = db
+        .standard_passives()
+        .take(input_extra as usize + 1)
+        .map(|p| db.passive(p).internal_name.clone())
+        .collect();
+
+    let mut owned = vec![(usable, "MALE", Vec::new())];
+    if own_unusable {
+        owned.push((unusable.clone(), "FEMALE", too_many));
+    }
+    let pal_json: Vec<Value> = owned
+        .iter()
+        .map(|(pal, gender, passives)| {
+            json!({
+                "pal": pal, "gender": gender, "passives": passives, "attacks": [],
+                "location": "Palbox", "owner": null, "level": 1,
+                "ivHp": 0, "ivShot": 0, "ivDefense": 0,
+            })
+        })
+        .collect();
+    let pals = owned
+        .iter()
+        .map(|(pal, code, names)| SourcePal {
+            pal: pal_of(db, pal),
+            gender: gender(code),
+            passives: passives(db, names),
+            attacks: Vec::new(),
+            location: Location::Palbox,
+            owner: None,
+            level: 1,
+            iv_hp: 0,
+            iv_attack: 0,
+            iv_defense: 0,
+        })
+        .collect();
+
+    let json = json!({
+        "target": {
+            "pal": target, "gender": "WILDCARD",
+            "requiredPassives": [], "optionalPassives": [], "requiredAttacks": [],
+            "ivHp": 0, "ivAttack": 0, "ivDefense": 0,
+        },
+        "settings": {
+            "breedingTimeTicks": 5 * MINUTE, "multipleBreedingFarms": false,
+            "massiveEggIncubationTimeTicks": 120 * MINUTE, "multipleIncubators": true,
+            "maxBreedingSteps": steps, "maxSolverIterations": 20,
+            "maxWildPals": 1, "allowedWildPals": [unusable], "bannedBredPals": [],
+            "maxInputIrrelevantPassives": input_extra, "maxBredIrrelevantPassives": 1,
+            "maxEffortTicks": 30 * 24 * 60 * MINUTE, "maxThreads": 1, "maxSurgeryCost": 0,
+            "surgeryPassives": [], "skipSurgeryPassivesDuringSearch": false,
+            "useGenderReversers": false, "specialCakePolicy": "never",
+            "trainPals": false,
+        },
+        "pals": pal_json,
+        "statusIntervalMs": 100,
+    });
+
+    Scenario {
+        json,
+        target: SearchTarget {
+            pal: pal_of(db, &target),
+            gender: Gender::Wildcard,
+            required_passives: Vec::new(),
+            optional_passives: Vec::new(),
+            required_attacks: Vec::new(),
+            iv_hp: 0,
+            iv_attack: 0,
+            iv_defense: 0,
+        },
+        settings: SearchSettings {
+            game_settings: GameSettings {
+                breeding_time_ticks: 5 * MINUTE,
+                multiple_breeding_farms: false,
+                massive_egg_incubation_time_ticks: 120 * MINUTE,
+                multiple_incubators: true,
+            },
+            max_breeding_steps: steps,
+            max_solver_iterations: 20,
+            max_wild_pals: 1,
+            allowed_wild_pals: vec![pal_of(db, &unusable)],
+            banned_bred_pals: Vec::new(),
+            max_input_irrelevant_passives: input_extra,
+            max_bred_irrelevant_passives: 1,
+            max_effort: Ticks(30 * 24 * 60 * MINUTE),
+            max_threads: 1,
+            max_surgery_cost: 0,
+            surgery_passives: Vec::new(),
+            skip_surgery_passives_during_search: false,
+            use_gender_reversers: false,
+            special_cake_policy: SpecialCakePolicy::Never,
+            train_pals: false,
+        },
+        pals: Some(pals),
+        status_interval: Duration::from_millis(100),
+    }
+}
+
 /// One scenario, searched on one thread. `None` when Rust refuses the request.
 fn rust_search(native: &SolverData, db: &Db, s: &Scenario, pals: &[SourcePal]) -> Option<Solution> {
     let mut settings = s.settings.clone();
@@ -495,9 +608,24 @@ fn searches_match_csharp() {
     let pools = Pools::new(db);
     let mut rng = Rng(0x3A_5EED);
     // Small searches, so both solvers finish quickly.
-    let scenarios: Vec<Scenario> = (0..40)
+    let mut scenarios: Vec<Scenario> = (0..40)
         .map(|_| scenario(&mut rng, db, &pools, true))
         .collect();
+    for (names, steps, input_extra) in [
+        (["Anubis", "Kitsun Noct", "Eidrolon Ignis"], 1, 1),
+        (["Incineram", "Bushi", "Solmora"], 10, 3),
+        (["Grizzbolt", "Mossanda", "Beakon"], 1, 3),
+    ] {
+        let [without, with] =
+            [false, true].map(|own| unusable_owned_scenario(db, names, steps, input_extra, own));
+        let best = |s: &Scenario| {
+            let solution = rust_search(&native, db, s, s.pals.as_deref().unwrap()).unwrap();
+            let root = best_path(&solution).expect("a path");
+            solution.steps[root].effort
+        };
+        assert_eq!(best(&without), best(&with), "{names:?}");
+        scenarios.push(with);
+    }
     let csharp = csharp_solve(
         &scenarios.iter().map(|s| s.json.clone()).collect::<Vec<_>>(),
         "random",

@@ -6,8 +6,8 @@
 //! - Look-alike owned Pals merged: per (state, gender) the "best" copy is kept, by
 //!   fewest passives, handiest location, highest IV total, least training.
 //! - A male and female with the same state become one "either gender" pair.
-//! - Wild catches of allowed species nobody owns, with 0..N random passives,
-//!   within the effort limit.
+//! - Wild catches of allowed species with no usable owned Pal (none owned, or all filtered
+//!   out above), with 0..N random passives, within the effort limit.
 //!
 //! Output order follows C# (LINQ `GroupBy` keeps first-appearance order, `OrderBy` is stable).
 
@@ -535,11 +535,19 @@ fn training_variants(
 fn wild_candidates(ctx: &Context, out: &mut Vec<Candidate>) -> Result<(), String> {
     let request = ctx.request;
     let settings = &request.settings;
-    let owned_species: HashSet<u32> = request.owned_pals.iter().map(|p| p.pal).collect();
+    // Only the owned Pals which made it this far count. If all of a species were filtered out
+    // (e.g. too many unwanted passives), catching a wild one is still worth considering.
+    let usable_owned: HashSet<u32> = out
+        .iter()
+        .map(|c| match c {
+            Candidate::Owned(c) | Candidate::Composite { male: c, .. } => c.pal,
+            Candidate::Wild(c) => c.pal,
+        })
+        .collect();
     let max_effort = Ticks(settings.max_effort_ticks);
 
     for &pal in &settings.allowed_wild_pals {
-        if owned_species.contains(&pal)
+        if usable_owned.contains(&pal)
             || pal == request.target.pal
             || !ctx.within_breeding_steps(pal)
         {
@@ -709,6 +717,26 @@ mod tests {
             })
             .collect();
         assert_eq!(wild, vec![(2, 0), (2, 1)]);
+    }
+
+    #[test]
+    fn owned_pals_over_the_passive_limit_do_not_block_wild_ones() {
+        // Lamball (1) is owned with three unwanted passives; two are allowed.
+        let over = owned(1, "male", "[0,1,2]", 1, (0, 0, 0));
+        let wild_lamballs = |owned_pals: &str| {
+            let mut req = request(1, ANY_ANUBIS, &format!("[{owned_pals}]"));
+            req.settings.max_wild_pals = 1;
+            req.settings.allowed_wild_pals = vec![1];
+            build(&req, &data())
+                .unwrap()
+                .iter()
+                .filter(|c| matches!(c, Candidate::Wild(w) if w.pal == 1))
+                .count()
+        };
+        assert_eq!(wild_lamballs(&over), 3);
+        // One usable Lamball is enough to leave the wild ones out.
+        let usable = owned(1, "female", "[]", 1, (0, 0, 0));
+        assert_eq!(wild_lamballs(&format!("{over},{usable}")), 0);
     }
 
     #[test]
